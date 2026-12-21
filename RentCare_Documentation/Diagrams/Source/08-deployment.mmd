@@ -1,0 +1,22 @@
+flowchart TB
+  subgraph Devices
+    A["Android / iOS / Windows<br/>RentCare.Mobile (MAUI)"]
+    B["Browser<br/>RentCare.Web (PWA)"]
+  end
+  subgraph Hosting["Container host (Docker)"]
+    N["nginx container<br/>static WASM files"]
+    API["rentcare-api container<br/>ASP.NET Core :8080"]
+  end
+  subgraph Cloud["Supabase cloud"]
+    PG[("PostgreSQL")]
+    AUTH["Auth"]
+    STO["Storage"]
+  end
+  LLM["OpenAI / Azure OpenAI"]
+  B -- HTTPS --> N
+  B -- "HTTPS + WSS" --> API
+  A -- "HTTPS + WSS" --> API
+  API --> PG
+  API --> AUTH
+  API --> STO
+  API --> LLM

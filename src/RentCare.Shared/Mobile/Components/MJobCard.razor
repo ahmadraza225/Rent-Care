@@ -1,0 +1,21 @@
+<a class="m-req" href="@($"worker/jobs/{Job.Id}")">
+    <div class="top"><span class="ref">@Job.ReferenceNumber</span><WorkOrderBadge Status="Job.Status" /></div>
+    <div class="title">@Job.Title</div>
+    <div class="meta">
+        <span class="row" style="gap:4px"><Icon Name="pin" Size="14" />@Job.PropertyName · @Job.UnitNumber</span>
+        <PriorityBadge Priority="Job.Priority" />
+    </div>
+    @if (Job.ScheduledFor is { } s)
+    {
+        <div class="meta"><span class="row" style="gap:4px;color:@(s.LocalDateTime.Date == DateTime.Today ? "var(--rc-accent)" : "inherit")"><Icon Name="clock" Size="14" />@When(s)</span></div>
+    }
+</a>
+@code {
+    [Parameter, EditorRequired] public WorkOrderDto Job { get; set; } = default!;
+    public static string When(DateTimeOffset s)
+    {
+        var d = s.LocalDateTime;
+        var day = d.Date == DateTime.Today ? "Today" : d.Date == DateTime.Today.AddDays(1) ? "Tomorrow" : d.ToString("ddd d MMM");
+        return $"{day}, {d:HH:mm}";
+    }
+}

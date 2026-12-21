@@ -1,0 +1,14 @@
+{
+  "name": "RentCare — Property Management",
+  "short_name": "RentCare",
+  "id": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fdf5f6",
+  "theme_color": "#800021",
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" }
+  ]
+}

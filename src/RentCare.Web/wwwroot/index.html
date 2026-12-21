@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RentCare · Property Management</title>
+    <meta name="description" content="RentCare — Smart property maintenance and tenant management" />
+    <meta name="theme-color" content="#800021" />
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="_content/RentCare.Shared/css/rentcare.css" />
+    <link rel="stylesheet" href="css/web.css" />
+    <link href="manifest.webmanifest" rel="manifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+    <script type="importmap"></script>
+</head>
+<body>
+    <div id="app">
+        <div class="boot">
+            <div class="boot-mark">R</div>
+            <div class="boot-bar"><span></span></div>
+            <div class="boot-text">Loading RentCare…</div>
+        </div>
+    </div>
+    <div id="blazor-error-ui">
+        An unexpected error occurred. <a href="." class="reload">Reload</a>
+        <span class="dismiss">✕</span>
+    </div>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script>navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+@page "/tenant/documents"
+@inject IDocumentService Documents
+@inject UiEnvironment Env
+
+<PageTitle>Documents · RentCare</PageTitle>
+<MAppBar Title="Documents" BackHref="tenant" />
+<div class="m-content">
+    <Loadable T="IReadOnlyList<DocumentDto>" Load="ct => Documents.GetAllAsync(null, ct)" IsEmpty="l => l.Count == 0" LoadingVariant="rows">
+        <Empty><EmptyState Icon="file" Title="No documents" Message="Your lease and building documents will appear here." /></Empty>
+        <ChildContent>
+            <div class="m-card">
+                @foreach (var d in context)
+                {
+                    <button class="m-row" @onclick="() => open = d">
+                        <span class="li-icon"><Icon Name="file" Size="17" /></span>
+                        <div class="grow"><div class="m-title">@d.Title</div><div class="m-sub">@d.Category · @Display.FileSize(d.SizeBytes) · @d.UploadedAt.LocalDateTime.ToString("d MMM yyyy")</div></div>
+                        <Icon Name="chevron-right" Size="18" Class="chev" />
+                    </button>
+                }
+            </div>
+        </ChildContent>
+    </Loadable>
+</div>
+<Modal IsOpen="open is not null" IsOpenChanged="v => { if (!v) open = null; }" Title="@(open?.Title ?? "")">
+    <ChildContent>
+        @if (open is not null)
+        {
+            <div class="m-kv card">
+                <div><span class="k">File</span><span class="v">@open.FileName</span></div>
+                <div><span class="k">Category</span><span class="v">@open.Category</span></div>
+                <div><span class="k">Size</span><span class="v">@Display.FileSize(open.SizeBytes)</span></div>
+                <div><span class="k">Uploaded</span><span class="v">@open.UploadedAt.LocalDateTime.ToString("d MMM yyyy")</span></div>
+            </div>
+            @if (open.Url is { } url) {<a class="btn btn-primary btn-block mt-16" href="@url" target="_blank"><Icon Name="download" Size="16" />Open document</a>}
+            else if (Env.IsDemo) {<div class="alert alert-warn mt-16"><Icon Name="info" Size="16" /><span>Demo mode stores document details only. Opening files requires Supabase Storage (signed URLs) to be connected.</span></div>}
+        }
+    </ChildContent>
+</Modal>
+@code { private DocumentDto? open; }

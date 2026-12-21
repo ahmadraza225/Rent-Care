@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  actor M as Manager (Web)
+  participant UI as AssignWorkerDialog
+  participant API as RentCare.Api
+  participant DB as Supabase Postgres
+  participant HUB as SignalR hub
+  actor W as Worker (Mobile)
+  actor T as Tenant (Mobile)
+  M->>UI: Open "Assign worker"
+  UI->>API: GET /api/workers/suggestions?category=Plumbing
+  API-->>UI: Workers ranked by skill, availability, load
+  M->>UI: Pick worker, visit time, instructions
+  UI->>API: POST /api/maintenance/{id}/assign
+  API->>API: MaintenanceWorkflow.EnsureCanTransition(→ Assigned)
+  API->>DB: INSERT work_orders, UPDATE request status, history
+  API->>DB: INSERT notifications (worker, tenant)
+  API->>HUB: WorkerAssigned → user:{worker}
+  HUB-->>W: "New job assigned"
+  API->>HUB: WorkOrderStatusChanged → user:{tenant}
+  HUB-->>T: "Technician assigned"
+  W->>API: POST /api/work-orders/{id}/accept
+  API-->>W: WorkOrderDto (Accepted)

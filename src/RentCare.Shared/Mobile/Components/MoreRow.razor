@@ -1,0 +1,6 @@
+<a class="m-row" href="@Href"><span class="li-icon"><Icon Name="@Icon" Size="17" /></span><div class="grow"><div class="m-title">@Label</div></div><Icon Name="chevron-right" Size="18" Class="chev" /></a>
+@code {
+    [Parameter] public string Href { get; set; } = "";
+    [Parameter] public string Icon { get; set; } = "dot";
+    [Parameter] public string Label { get; set; } = "";
+}

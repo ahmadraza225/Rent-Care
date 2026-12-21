@@ -1,0 +1,19 @@
+stateDiagram-v2
+  [*] --> Submitted : Tenant reports issue
+  Submitted --> UnderReview : Manager starts review
+  Submitted --> Assigned : Manager assigns worker
+  Submitted --> Rejected : Manager declines / tenant withdraws
+  UnderReview --> Assigned : Assign worker
+  UnderReview --> Rejected
+  Assigned --> Accepted : Worker accepts
+  Assigned --> UnderReview : Worker declines
+  Accepted --> InProgress : Worker starts work
+  Accepted --> UnderReview : Worker declines
+  InProgress --> Completed : Worker completes (after photo required)
+  Completed --> Approved : Manager approves
+  Completed --> Reopened : Manager reopens
+  Approved --> Reopened
+  Rejected --> Reopened
+  Reopened --> Assigned
+  Reopened --> UnderReview
+  Approved --> [*] : Tenant notified

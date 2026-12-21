@@ -1,0 +1,38 @@
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+*.swp
+TestResults/
+coverage/
+artifacts/
+
+# Secrets & local config — never commit
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+**/secrets.json
+*.pfx
+*.p12
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# Tooling
+node_modules/
+tools/.venv/
+tools/node_modules/
+__pycache__/
+
+# Packaging output (deliverable is built locally, not versioned)
+RentCare_Complete_Project.zip
+dist/

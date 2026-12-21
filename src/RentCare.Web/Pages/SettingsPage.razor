@@ -1,0 +1,46 @@
+@page "/settings"
+@inject UiEnvironment Env
+@inject IRealtimeClient Realtime
+@inject IAIService AI
+@inject ToastService Toasts
+@inject RentCare.Infrastructure.RentCareClientOptions Options
+
+<PageTitle>Settings · RentCare</PageTitle>
+<PageHeader Title="Settings" Subtitle="Workspace configuration and integration status." />
+<div class="grid grid-2">
+    <Card Title="Integration status">
+        <div class="stack-sm">
+            <StatusRow Icon="database" Label="Data source" Value="@Env.DataModeLabel" Ok="@(!Env.IsDemo)" Note="@(Env.IsDemo ? "Supabase not connected — see AHMED_BACKEND_HANDOFF.md" : Options.ApiBaseUrl)" />
+            <StatusRow Icon="lock" Label="Authentication" Value="@(Env.IsDemo ? "Demo accounts" : "Supabase Auth via API")" Ok="@(!Env.IsDemo)" />
+            <StatusRow Icon="refresh" Label="Real-time updates" Value="@Realtime.ConnectionMode" Ok="@Realtime.IsConnected" />
+            <StatusRow Icon="sparkles" Label="AI assistant" Value="@AI.Mode" Ok="@(!AI.Mode.StartsWith("Demo"))" />
+            <StatusRow Icon="upload" Label="File storage" Value="@(Env.IsDemo ? "In-memory (demo)" : "Supabase Storage")" Ok="@(!Env.IsDemo)" />
+        </div>
+    </Card>
+    <Card Title="Response targets (SLA)">
+        <p class="small muted mb-12">Used to flag overdue requests and to calculate SLA compliance in reports. Defined in the domain layer (MaintenanceWorkflow.TargetResponseHours).</p>
+        <table class="table">
+            <thead><tr><th>Priority</th><th class="num">Target response</th></tr></thead>
+            <tbody>@foreach (var p in Enum.GetValues<Priority>().Reverse()) {<tr><td><PriorityBadge Priority="p" /></td><td class="num">@RentCare.Domain.Workflow.MaintenanceWorkflow.TargetResponseHours(p) h</td></tr>}</tbody>
+        </table>
+    </Card>
+    <Card Title="Notification preferences">
+        <div class="stack-sm">
+            <label class="check"><input type="checkbox" @bind="notifyNew" />New maintenance requests</label>
+            <label class="check"><input type="checkbox" @bind="notifyComplete" />Repairs awaiting approval</label>
+            <label class="check"><input type="checkbox" @bind="notifyDigest" />Daily email digest</label>
+            <button class="btn btn-sm mt-8" style="align-self:flex-start" @onclick='() => Toasts.Info("Preferences saved for this session", "Persisting preferences requires the backend (user_settings table).")'>Save preferences</button>
+        </div>
+    </Card>
+    <Card Title="About">
+        <dl class="dl" style="grid-template-columns:120px 1fr">
+            <dt>Application</dt><dd>RentCare · @Env.HostName</dd>
+            <dt>Version</dt><dd>@Env.Version</dd>
+            <dt>Architecture</dt><dd>Clean Architecture · .NET 10 · Blazor WebAssembly PWA</dd>
+            <dt>API base URL</dt><dd class="mono">@Options.ApiBaseUrl</dd>
+        </dl>
+    </Card>
+</div>
+@code {
+    private bool notifyNew = true, notifyComplete = true, notifyDigest;
+}

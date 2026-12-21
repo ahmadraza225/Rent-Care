@@ -1,0 +1,76 @@
+@page "/profile"
+@inject IAuthService Auth
+@inject ToastService Toasts
+@inject UiEnvironment Env
+@inject IRealtimeClient Realtime
+@inject IServiceProvider Services
+
+<PageTitle>Profile · RentCare</PageTitle>
+<MAppBar Title="Profile & settings" BackHref="more" />
+<div class="m-content">
+    @if (Auth.CurrentUser is { } me)
+    {
+        <div class="m-card m-card-body row"><Avatar Name="@me.FullName" Size="xl" /><div><div class="strong" style="font-size:18px">@me.FullName</div><div class="small muted">@Display.Label(me.Role)</div></div></div>
+        <div class="m-section-title"><span>Personal details</span></div>
+        <div class="m-card m-card-body">
+            <EditForm Model="model" OnValidSubmit="SaveAsync" FormName="m-profile">
+                <DataAnnotationsValidator />
+                <div class="stack">
+                    <FormField Label="Full name" Required="true"><InputText class="input" @bind-Value="model.FullName" /><ValidationMessage For="() => model.FullName" /></FormField>
+                    <FormField Label="Mobile number"><InputText class="input" type="tel" @bind-Value="model.Phone" /><ValidationMessage For="() => model.Phone" /></FormField>
+                    <FormField Label="Email" Hint="Contact your property manager to change your sign-in email."><input class="input" value="@me.Email" disabled /></FormField>
+                    <button class="btn btn-primary" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}Save changes</button>
+                </div>
+            </EditForm>
+        </div>
+        <div class="m-section-title"><span>Notifications</span></div>
+        <div class="m-card">
+            <label class="m-row" style="cursor:pointer"><span class="grow"><span class="m-title">Repair status updates</span><br /><span class="m-sub">When your request or job changes</span></span><input type="checkbox" style="width:20px;height:20px;accent-color:var(--rc-accent)" @bind="prefStatus" /></label>
+            <label class="m-row" style="cursor:pointer"><span class="grow"><span class="m-title">Announcements</span><br /><span class="m-sub">Building notices from management</span></span><input type="checkbox" style="width:20px;height:20px;accent-color:var(--rc-accent)" @bind="prefNotices" /></label>
+            <div class="m-row"><span class="xs subtle">Preferences apply to this session. Push delivery needs the backend push service (see handoff §G).</span></div>
+        </div>
+        <div class="m-section-title"><span>App</span></div>
+        <div class="m-card m-kv">
+            <div><span class="k">Data</span><span class="v">@Env.DataModeLabel</span></div>
+            <div><span class="k">Live updates</span><span class="v">@Realtime.ConnectionMode</span></div>
+            @if (sync is not null)
+            {
+                <div><span class="k">Offline cache</span><span class="v">@(sync.LastSyncedAt is { } t ? $"Synced {Display.Relative(t)}" : "Not synced yet")</span></div>
+            }
+            <div><span class="k">Version</span><span class="v">@Env.Version</span></div>
+            <div><span class="k">Host</span><span class="v">@Env.HostName</span></div>
+        </div>
+        @if (sync is not null) {<button class="btn btn-block" @onclick="SyncNow" disabled="@syncing">@if (syncing) {<span class="spinner"></span>}<Icon Name="refresh" Size="16" />Sync now</button>}
+    }
+</div>
+@code {
+    private UpdateProfileRequest model = new();
+    private bool busy, syncing, prefStatus = true, prefNotices = true;
+    private ISyncService? sync;
+
+    protected override void OnInitialized()
+    {
+        sync = Services.GetService(typeof(ISyncService)) as ISyncService;
+        if (Auth.CurrentUser is { } me) model = new UpdateProfileRequest { FullName = me.FullName, Phone = me.Phone };
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        try { await Auth.UpdateProfileAsync(model); Toasts.Success("Profile updated"); }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task SyncNow()
+    {
+        syncing = true;
+        try
+        {
+            var r = await sync!.SyncAsync();
+            if (r.Message is not null) Toasts.Info("Sync", r.Message);
+            else Toasts.Success("Synced", $"{r.Pushed} change(s) sent · {r.CollectionsRefreshed} collection(s) refreshed");
+        }
+        finally { syncing = false; }
+    }
+}

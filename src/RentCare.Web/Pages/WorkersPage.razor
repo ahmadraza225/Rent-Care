@@ -1,0 +1,58 @@
+@page "/workers"
+@inject IWorkerService Workers
+@inject NavigationManager Nav
+@inject ToastService Toasts
+
+<PageTitle>Workers · RentCare</PageTitle>
+<PageHeader Title="Maintenance workers" Subtitle="In-house staff and contractors, their skills and current workload.">
+    <Actions>
+        <a class="btn" href="schedule"><Icon Name="calendar" Size="16" />Schedule</a>
+        <button class="btn btn-primary" @onclick="Add"><Icon Name="plus" Size="16" />Add worker</button>
+    </Actions>
+</PageHeader>
+
+<div class="card">
+    <div class="filter-bar">
+        <SearchInput Value="@search" ValueChanged="SetSearch" Placeholder="Search name or company" />
+        <select class="select" value="@spec" @onchange="SetSpec" aria-label="Specialisation"><option value="">All specialisations</option>@foreach (var c in Enum.GetValues<MaintenanceCategory>()) {<option value="@c">@Display.Label(c)</option>}</select>
+        <span class="filter-summary">@(loader?.Value?.Count ?? 0) workers</span>
+    </div>
+    <Loadable T="IReadOnlyList<WorkerDto>" @ref="loader" Load="ct => Workers.GetAllAsync(search, Enum.TryParse<MaintenanceCategory>(spec, out var c) ? c : null, ct)" IsEmpty="l => l.Count == 0">
+        <Empty><EmptyState Icon="hardhat" Title="No workers found" /></Empty>
+        <ChildContent>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th>Worker</th><th>Specialisations</th><th>Availability</th><th style="width:180px">Workload</th><th class="num">Completed</th><th class="num">Rating</th><th class="num">Rate</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var w in context)
+                        {
+                            <tr class="clickable" @onclick='() => Nav.NavigateTo($"workers/{w.Id}")'>
+                                <td><Person Name="@w.FullName" Sub="@(w.CompanyName ?? "In-house")" /></td>
+                                <td><div class="tag-list">@foreach (var s in w.Specialisations) {<Badge Tone="slate">@Display.Label(s)</Badge>}</div></td>
+                                <td><Badge Tone="@Tones.For(w.Availability)" Dot="true">@Display.Label(w.Availability)</Badge></td>
+                                <td><div class="row"><div class="grow"><Meter Value="w.Utilisation" /></div><span class="small nowrap">@w.ActiveJobs / @w.MaxConcurrentJobs</span></div></td>
+                                <td class="num">@w.CompletedJobs</td>
+                                <td class="num">★ @w.Rating.ToString("0.0")</td>
+                                <td class="num">@(w.HourlyRate is { } r ? $"£{r:0}/h" : "—")</td>
+                                <td class="actions-cell"><button class="btn btn-sm btn-ghost" @onclick:stopPropagation="true" @onclick="() => Edit(w)"><Icon Name="edit" Size="14" />Edit</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </ChildContent>
+    </Loadable>
+</div>
+<WorkerFormDialog @bind-IsOpen="formOpen" Existing="editing" OnSaved="Saved" />
+
+@code {
+    private Loadable<IReadOnlyList<WorkerDto>>? loader;
+    private string? search, spec;
+    private bool formOpen;
+    private WorkerDto? editing;
+    private async Task SetSearch(string? s) { search = s; if (loader is not null) await loader.Reload(); }
+    private async Task SetSpec(ChangeEventArgs e) { spec = e.Value?.ToString(); if (loader is not null) await loader.Reload(); }
+    private void Add() { editing = null; formOpen = true; }
+    private void Edit(WorkerDto w) { editing = w; formOpen = true; }
+    private async Task Saved(WorkerDto w) { Toasts.Success(editing is null ? "Worker added" : "Worker updated", w.FullName); if (loader is not null) await loader.Reload(); }
+}

@@ -1,0 +1,59 @@
+@typeparam T
+@* Wraps an async load with consistent loading / error / empty states. Call Reload() after mutations. *@
+@if (loading && (!KeepContentWhileReloading || value is null))
+{
+    @if (Loading is not null) { @Loading } else { <LoadingState Variant="@LoadingVariant" Rows="@LoadingRows" /> }
+}
+else if (error is not null)
+{
+    <ErrorState Message="@error" OnRetry="Reload" />
+}
+else if (value is not null && IsEmpty is not null && IsEmpty(value))
+{
+    @if (Empty is not null) { @Empty } else { <EmptyState Title="Nothing to show" /> }
+}
+else if (value is not null)
+{
+    @ChildContent(value)
+}
+@code {
+    [Parameter, EditorRequired] public Func<CancellationToken, Task<T>> Load { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<T> ChildContent { get; set; } = default!;
+    [Parameter] public RenderFragment? Loading { get; set; }
+    [Parameter] public RenderFragment? Empty { get; set; }
+    [Parameter] public Func<T, bool>? IsEmpty { get; set; }
+    [Parameter] public string LoadingVariant { get; set; } = "rows";
+    [Parameter] public int LoadingRows { get; set; } = 5;
+    [Parameter] public bool KeepContentWhileReloading { get; set; } = true;
+    [Parameter] public EventCallback<T> OnLoaded { get; set; }
+
+    private T? value;
+    private string? error;
+    private bool loading = true;
+    private CancellationTokenSource? cts;
+
+    public T? Value => value;
+
+    protected override Task OnInitializedAsync() => Reload();
+
+    public async Task Reload()
+    {
+        cts?.Cancel();
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        loading = true;
+        error = null;
+        StateHasChanged();
+        try
+        {
+            var result = await Load(token);
+            if (token.IsCancellationRequested) return;
+            value = result;
+            await OnLoaded.InvokeAsync(result);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        loading = false;
+        StateHasChanged();
+    }
+}

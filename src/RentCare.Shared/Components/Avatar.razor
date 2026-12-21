@@ -1,0 +1,6 @@
+<span class="avatar @Size @Tones.AvatarColor(Name)" title="@Name">@Initials</span>
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public string Size { get; set; } = "";
+    private string Initials => string.Concat(Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+}

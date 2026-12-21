@@ -1,0 +1,27 @@
+@page "/worker/history"
+@inject IWorkOrderService WorkOrders
+
+<PageTitle>Job history · RentCare</PageTitle>
+<MAppBar Title="Job history" BackHref="worker/jobs" />
+<div class="m-content">
+    <Loadable T="IReadOnlyList<WorkOrderDto>" Load="ct => WorkOrders.GetMyJobsAsync(true, ct)" LoadingVariant="rows">
+        @{ var done = context.Where(j => j.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed or WorkOrderStatus.Declined).OrderByDescending(j => j.CompletedAt ?? j.AssignedAt).ToList(); }
+        <div class="m-card m-card-body row-between">
+            <div><div class="strong" style="font-size:20px">@done.Count(j => j.Status == WorkOrderStatus.Closed)</div><div class="small muted">Approved jobs</div></div>
+            <div><div class="strong" style="font-size:20px">@done.Where(j => j.ActualHours is not null).Sum(j => j.ActualHours!.Value).ToString("0.#")</div><div class="small muted">Hours logged</div></div>
+            <div><div class="strong" style="font-size:20px">@done.Count(j => j.Status == WorkOrderStatus.Completed)</div><div class="small muted">Awaiting approval</div></div>
+        </div>
+        <div class="m-card">
+            @if (done.Count == 0) { <EmptyState Icon="history" Title="No completed jobs yet" /> }
+            @foreach (var j in done)
+            {
+                <a class="m-req" href="@($"worker/jobs/{j.Id}")">
+                    <div class="top"><span class="ref">@j.ReferenceNumber</span><WorkOrderBadge Status="j.Status" /></div>
+                    <div class="title">@j.Title</div>
+                    <div class="meta"><span>@j.PropertyName · @j.UnitNumber</span><span>@(j.CompletedAt?.LocalDateTime.ToString("d MMM yyyy") ?? "")</span></div>
+                    @if (j.CompletionSummary is not null) {<div class="small muted mt-4">@j.CompletionSummary</div>}
+                </a>
+            }
+        </div>
+    </Loadable>
+</div>

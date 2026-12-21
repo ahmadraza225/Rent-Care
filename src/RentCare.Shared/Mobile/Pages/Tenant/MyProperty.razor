@@ -1,0 +1,33 @@
+@page "/tenant/home"
+@inject ITenantService Tenants
+
+<PageTitle>My home · RentCare</PageTitle>
+<MAppBar Title="My home" BackHref="tenant" />
+<div class="m-content">
+    <Loadable T="MyHomeDto" Load="ct => Tenants.GetMyHomeAsync(ct)" LoadingVariant="spinner">
+        <div class="m-card m-card-body">
+            <div class="row"><span class="li-icon" style="width:44px;height:44px"><Icon Name="building" Size="22" /></span>
+                <div><div class="strong" style="font-size:17px">@context.Property.Name</div><div class="small muted">@context.Property.FullAddress</div></div></div>
+        </div>
+        <div class="m-section-title"><span>Your unit</span></div>
+        <div class="m-card m-kv">
+            <div><span class="k">Unit</span><span class="v">@context.Unit.UnitNumber · floor @context.Unit.Floor</span></div>
+            <div><span class="k">Layout</span><span class="v">@context.Unit.Bedrooms bed · @context.Unit.Bathrooms bath · @context.Unit.AreaSqm.ToString("0") m²</span></div>
+            <div><span class="k">Monthly rent</span><span class="v">£@(context.Tenant.MonthlyRent?.ToString("N0"))</span></div>
+            <div><span class="k">Lease</span><span class="v">@context.Tenant.LeaseStart?.ToString("d MMM yyyy") – @context.Tenant.LeaseEnd?.ToString("d MMM yyyy")</span></div>
+            <div><span class="k">Building type</span><span class="v">@Display.Label(context.Property.Type)</span></div>
+        </div>
+        <div class="m-section-title"><span>Property management</span></div>
+        <div class="m-card">
+            <div class="m-row"><Avatar Name="@context.ManagerName" /><div class="grow"><div class="m-title">@context.ManagerName</div><div class="m-sub">Property manager · @context.OfficeHours</div></div></div>
+            <a class="m-row" href="@($"tel:{context.ManagerPhone.Replace(" ", "")}")"><span class="li-icon"><Icon Name="phone" Size="16" /></span><div class="grow"><div class="m-title">Call the office</div><div class="m-sub">@context.ManagerPhone</div></div><Icon Name="chevron-right" Size="18" Class="chev" /></a>
+            <a class="m-row" href="@($"mailto:{context.ManagerEmail}")"><span class="li-icon"><Icon Name="mail" Size="16" /></span><div class="grow"><div class="m-title">Email</div><div class="m-sub">@context.ManagerEmail</div></div><Icon Name="chevron-right" Size="18" Class="chev" /></a>
+            <a class="m-row" href="@($"tel:{context.EmergencyLine.Replace(" ", "")}")"><span class="li-icon tone-red"><Icon Name="alert" Size="16" /></span><div class="grow"><div class="m-title">24/7 emergency line</div><div class="m-sub">@context.EmergencyLine</div></div><Icon Name="chevron-right" Size="18" Class="chev" /></a>
+        </div>
+        @if (context.Tenant.EmergencyContactName is not null)
+        {
+            <div class="m-section-title"><span>Your emergency contact</span></div>
+            <div class="m-card m-kv"><div><span class="k">@context.Tenant.EmergencyContactName</span><span class="v">@context.Tenant.EmergencyContactPhone</span></div></div>
+        }
+    </Loadable>
+</div>

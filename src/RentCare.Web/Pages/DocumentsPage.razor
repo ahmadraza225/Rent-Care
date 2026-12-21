@@ -1,0 +1,115 @@
+@page "/documents"
+@inject IDocumentService Documents
+@inject IPropertyService Properties
+@inject ToastService Toasts
+
+<PageTitle>Documents · RentCare</PageTitle>
+<PageHeader Title="Documents" Subtitle="Leases, policies, manuals and certificates. Approved knowledge sources power the AI assistant.">
+    <Actions><button class="btn btn-primary" @onclick="OpenUpload"><Icon Name="upload" Size="16" />Upload document</button></Actions>
+</PageHeader>
+<div class="card">
+    <div class="filter-bar">
+        <SearchInput Value="@query.Search" ValueChanged="SetSearch" Placeholder="Search documents" />
+        <select class="select" value="@query.Category" @onchange="SetCategory" aria-label="Category"><option value="">All categories</option>@foreach (var c in Enum.GetValues<DocumentCategory>()) {<option value="@c">@c</option>}</select>
+    </div>
+    <Loadable T="IReadOnlyList<DocumentDto>" @ref="loader" Load="ct => Documents.GetAllAsync(query, ct)" IsEmpty="l => l.Count == 0">
+        <Empty><EmptyState Icon="file" Title="No documents" Message="Upload policies and manuals so tenants and the AI assistant can use them." /></Empty>
+        <ChildContent>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th>Document</th><th>Category</th><th>Property</th><th>Visible to</th><th>AI knowledge source</th><th class="num">Size</th><th>Uploaded</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var d in context)
+                        {
+                            <tr>
+                                <td><div class="row"><span class="li-icon"><Icon Name="file" Size="16" /></span><div><div class="cell-title">@d.Title</div><div class="cell-sub">@d.FileName</div></div></div></td>
+                                <td><Badge Tone="slate">@d.Category</Badge></td>
+                                <td class="small">@(d.PropertyName ?? "All properties")</td>
+                                <td class="small">@Display.Label(d.Visibility)</td>
+                                <td><label class="check small"><input type="checkbox" checked="@d.IsKnowledgeSource" @onchange="e => ToggleKnowledge(d, (bool)e.Value!)" />@(d.IsKnowledgeSource ? "Approved" : "Not used")</label></td>
+                                <td class="num small">@Display.FileSize(d.SizeBytes)</td>
+                                <td class="small">@d.UploadedAt.LocalDateTime.ToString("d MMM yyyy")<div class="cell-sub">@d.UploadedByName</div></td>
+                                <td class="actions-cell"><button class="btn btn-sm btn-ghost" aria-label="Delete" @onclick="() => { deleting = d; deleteOpen = true; }"><Icon Name="trash" Size="14" /></button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </ChildContent>
+    </Loadable>
+</div>
+<p class="xs subtle mt-8">Demo mode keeps document metadata in memory only; file bytes are not stored. With Supabase connected, files go to the "documents" storage bucket.</p>
+
+<Modal @bind-IsOpen="uploadOpen" Title="Upload document" Size="lg">
+    <ChildContent>
+        <EditForm Model="upload" OnValidSubmit="UploadAsync" id="doc-form" FormName="doc">
+            <DataAnnotationsValidator />
+            @if (formError is not null) {<div class="alert alert-danger mb-12"><Icon Name="alert" Size="16" /><span>@formError</span></div>}
+            <div class="form-grid">
+                <FormField Label="File" Required="true" Class="span-2">
+                    <div class="dropzone"><InputFile OnChange="FileChosen" accept=".pdf,.txt,.docx,.png,.jpg" /><Icon Name="upload" Size="20" />
+                        <div class="mt-4">@(upload.File is { } f ? $"{f.FileName} · {Display.FileSize(f.Size)}" : "Choose a PDF, DOCX, TXT or image (max 25 MB)")</div></div>
+                    <ValidationMessage For="() => upload.File" />
+                </FormField>
+                <FormField Label="Title" Required="true" For="d-title" Class="span-2"><InputText id="d-title" class="input" @bind-Value="upload.Title" /><ValidationMessage For="() => upload.Title" /></FormField>
+                <FormField Label="Category" For="d-cat"><InputSelect id="d-cat" class="select" @bind-Value="upload.Category">@foreach (var c in Enum.GetValues<DocumentCategory>()) {<option value="@c">@c</option>}</InputSelect></FormField>
+                <FormField Label="Visible to" For="d-vis"><InputSelect id="d-vis" class="select" @bind-Value="upload.Visibility">@foreach (var v in Enum.GetValues<DocumentVisibility>()) {<option value="@v">@Display.Label(v)</option>}</InputSelect></FormField>
+                <FormField Label="Property" For="d-prop">
+                    <select id="d-prop" class="select" value="@upload.PropertyId" @onchange="e => upload.PropertyId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null"><option value="">All properties</option>@foreach (var p in properties) {<option value="@p.Id">@p.Name</option>}</select>
+                </FormField>
+                <div class="field" style="justify-content:flex-end"><label class="check"><InputCheckbox @bind-Value="upload.IsKnowledgeSource" />Approve as AI knowledge source</label></div>
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="() => uploadOpen = false">Cancel</button>
+        <button class="btn btn-primary" type="submit" form="doc-form" disabled="@busy">@if (busy) {<span class="spinner"></span>}Upload</button>
+    </Footer>
+</Modal>
+<ConfirmDialog @bind-IsOpen="deleteOpen" Title="Delete document?" Message="@($"\"{deleting?.Title}\" will be removed for everyone, including the AI assistant.")" ConfirmText="Delete" Danger="true" OnConfirm="DeleteAsync" />
+
+@code {
+    private Loadable<IReadOnlyList<DocumentDto>>? loader;
+    private readonly DocumentQuery query = new();
+    private IReadOnlyList<PropertyDto> properties = [];
+    private DocumentUploadRequest upload = new();
+    private DocumentDto? deleting;
+    private bool uploadOpen, deleteOpen, busy;
+    private string? formError;
+
+    protected override async Task OnInitializedAsync() { try { properties = await Properties.GetAllAsync(); } catch { } }
+    private async Task SetSearch(string? s) { query.Search = s; if (loader is not null) await loader.Reload(); }
+    private async Task SetCategory(ChangeEventArgs e) { query.Category = Enum.TryParse<DocumentCategory>(e.Value?.ToString(), out var c) ? c : null; if (loader is not null) await loader.Reload(); }
+    private void OpenUpload() { upload = new DocumentUploadRequest(); formError = null; uploadOpen = true; }
+
+    private async Task FileChosen(InputFileChangeEventArgs e)
+    {
+        formError = null;
+        if (e.File.Size > 25 * 1024 * 1024) { formError = "Documents must be 25 MB or smaller."; return; }
+        await using var s = e.File.OpenReadStream(25 * 1024 * 1024);
+        using var ms = new MemoryStream();
+        await s.CopyToAsync(ms);
+        upload.File = new UploadFile(e.File.Name, string.IsNullOrEmpty(e.File.ContentType) ? "application/octet-stream" : e.File.ContentType, ms.ToArray());
+        if (string.IsNullOrWhiteSpace(upload.Title)) upload.Title = Path.GetFileNameWithoutExtension(e.File.Name).Replace('-', ' ').Replace('_', ' ');
+    }
+
+    private async Task UploadAsync()
+    {
+        busy = true; formError = null;
+        try { var d = await Documents.UploadAsync(upload); Toasts.Success("Document uploaded", d.Title); uploadOpen = false; if (loader is not null) await loader.Reload(); }
+        catch (Exception ex) { formError = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task ToggleKnowledge(DocumentDto d, bool value)
+    {
+        try { await Documents.SetKnowledgeSourceAsync(d.Id, value); Toasts.Success(value ? "Approved as knowledge source" : "Removed from knowledge sources", d.Title); if (loader is not null) await loader.Reload(); }
+        catch (Exception ex) { Toasts.Error(ex); }
+    }
+
+    private async Task DeleteAsync(string _)
+    {
+        try { await Documents.DeleteAsync(deleting!.Id); Toasts.Success("Document deleted"); deleteOpen = false; if (loader is not null) await loader.Reload(); }
+        catch (Exception ex) { Toasts.Error(ex); }
+    }
+}

@@ -1,0 +1,98 @@
+@page "/announcements"
+@inject INoticeService Notices
+@inject IPropertyService Properties
+@inject ToastService Toasts
+
+<PageTitle>Announcements · RentCare</PageTitle>
+<PageHeader Title="Property announcements" Subtitle="Notices shown to tenants in the mobile app. Publishing notifies affected tenants.">
+    <Actions><button class="btn btn-primary" @onclick="New"><Icon Name="plus" Size="16" />New announcement</button></Actions>
+</PageHeader>
+<div class="card">
+    <div class="filter-bar">
+        <select class="select" value="@propertyFilter" @onchange="SetProperty" aria-label="Property"><option value="">All properties</option>@foreach (var p in properties) {<option value="@p.Id">@p.Name</option>}</select>
+    </div>
+    <Loadable T="IReadOnlyList<NoticeDto>" @ref="loader" Load="ct => Notices.GetAllAsync(Guid.TryParse(propertyFilter, out var g) ? g : null, ct)" IsEmpty="l => l.Count == 0">
+        <Empty><EmptyState Icon="megaphone" Title="No announcements" Message="Publish an announcement to inform tenants about works, safety or events." /></Empty>
+        <ChildContent>
+            <div class="list">
+                @foreach (var n in context)
+                {
+                    var expired = n.ExpiresAt is { } x && x < DateTimeOffset.UtcNow;
+                    <div class="list-item" style="@(expired ? "opacity:.6" : "")">
+                        <span class="li-icon tone-@Tones.For(n.Category)"><Icon Name="@(n.IsPinned ? "pin-tack" : "megaphone")" Size="16" /></span>
+                        <div class="grow">
+                            <div class="row wrap"><span class="li-title">@n.Title</span><Badge Tone="@Tones.For(n.Category)">@n.Category</Badge>@if (n.IsPinned) {<Badge Tone="slate">Pinned</Badge>}@if (expired) {<Badge Tone="slate">Expired</Badge>}</div>
+                            <p class="small muted mt-4">@n.Body</p>
+                            <div class="xs subtle mt-4">@n.PropertyName · published @n.PublishedAt.LocalDateTime.ToString("d MMM yyyy, HH:mm") by @n.AuthorName@(n.ExpiresAt is { } e ? $" · expires {e.LocalDateTime:d MMM}" : "")</div>
+                        </div>
+                        <div class="row">
+                            <button class="btn btn-sm btn-ghost" @onclick="() => Edit(n)"><Icon Name="edit" Size="14" />Edit</button>
+                            <button class="btn btn-sm btn-ghost" @onclick="() => { deleting = n; deleteOpen = true; }" aria-label="Delete"><Icon Name="trash" Size="14" /></button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </ChildContent>
+    </Loadable>
+</div>
+
+<Modal @bind-IsOpen="formOpen" Title="@(editing is null ? "New announcement" : "Edit announcement")" Size="lg">
+    <ChildContent>
+        <EditForm Model="model" OnValidSubmit="SaveAsync" id="notice-form" FormName="notice">
+            <DataAnnotationsValidator />
+            @if (formError is not null) {<div class="alert alert-danger mb-12"><Icon Name="alert" Size="16" /><span>@formError</span></div>}
+            <div class="form-grid">
+                <FormField Label="Title" Required="true" For="n-title" Class="span-2"><InputText id="n-title" class="input" @bind-Value="model.Title" /><ValidationMessage For="() => model.Title" /></FormField>
+                <FormField Label="Audience" For="n-prop">
+                    <select id="n-prop" class="select" value="@model.PropertyId" @onchange="e => model.PropertyId = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null">
+                        <option value="">All properties</option>@foreach (var p in properties) {<option value="@p.Id">@p.Name</option>}
+                    </select>
+                </FormField>
+                <FormField Label="Category" For="n-cat"><InputSelect id="n-cat" class="select" @bind-Value="model.Category">@foreach (var c in Enum.GetValues<NoticeCategory>()) {<option value="@c">@c</option>}</InputSelect></FormField>
+                <FormField Label="Message" Required="true" For="n-body" Class="span-2"><InputTextArea id="n-body" class="textarea" rows="5" @bind-Value="model.Body" /><ValidationMessage For="() => model.Body" /></FormField>
+                <FormField Label="Expires on" For="n-exp" Hint="Optional — hidden from tenants after this date"><input id="n-exp" type="date" class="input" value="@model.ExpiresAt?.ToString("yyyy-MM-dd")" @onchange="SetExpiry" /></FormField>
+                <div class="field" style="justify-content:flex-end"><label class="check"><InputCheckbox @bind-Value="model.IsPinned" />Pin to the top of the tenant feed</label></div>
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="() => formOpen = false">Cancel</button>
+        <button class="btn btn-primary" type="submit" form="notice-form" disabled="@busy">@if (busy) {<span class="spinner"></span>}@(editing is null ? "Publish" : "Save changes")</button>
+    </Footer>
+</Modal>
+<ConfirmDialog @bind-IsOpen="deleteOpen" Title="Delete announcement?" Message="@($"\"{deleting?.Title}\" will be removed from the tenant app.")" ConfirmText="Delete" Danger="true" OnConfirm="DeleteAsync" />
+
+@code {
+    private Loadable<IReadOnlyList<NoticeDto>>? loader;
+    private IReadOnlyList<PropertyDto> properties = [];
+    private string? propertyFilter, formError;
+    private bool formOpen, deleteOpen, busy;
+    private NoticeDto? editing, deleting;
+    private NoticeUpsertRequest model = new();
+
+    protected override async Task OnInitializedAsync() { try { properties = await Properties.GetAllAsync(); } catch { } }
+    private async Task SetProperty(ChangeEventArgs e) { propertyFilter = e.Value?.ToString(); if (loader is not null) await loader.Reload(); }
+    private void New() { editing = null; model = new NoticeUpsertRequest(); formError = null; formOpen = true; }
+    private void Edit(NoticeDto n) { editing = n; model = new NoticeUpsertRequest { PropertyId = n.PropertyId, Title = n.Title, Body = n.Body, Category = n.Category, IsPinned = n.IsPinned, ExpiresAt = n.ExpiresAt }; formError = null; formOpen = true; }
+    private void SetExpiry(ChangeEventArgs e) => model.ExpiresAt = DateTime.TryParse(e.Value?.ToString(), out var d) ? new DateTimeOffset(d.Date.AddDays(1).AddSeconds(-1)) : null;
+
+    private async Task SaveAsync()
+    {
+        busy = true; formError = null;
+        try
+        {
+            if (editing is null) { await Notices.CreateAsync(model); Toasts.Success("Announcement published", "Affected tenants have been notified."); }
+            else { await Notices.UpdateAsync(editing.Id, model); Toasts.Success("Announcement updated"); }
+            formOpen = false;
+            if (loader is not null) await loader.Reload();
+        }
+        catch (Exception ex) { formError = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task DeleteAsync(string _)
+    {
+        try { await Notices.DeleteAsync(deleting!.Id); Toasts.Success("Announcement deleted"); deleteOpen = false; if (loader is not null) await loader.Reload(); }
+        catch (Exception ex) { Toasts.Error(ex); }
+    }
+}

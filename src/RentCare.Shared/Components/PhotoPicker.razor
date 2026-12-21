@@ -1,0 +1,66 @@
+@using RentCare.Application.Contracts
+@* Lets users pick photos (camera or gallery on mobile). Files are read into memory and handed to the service layer. *@
+<div class="stack-sm">
+    @if (Files.Count < Max)
+    {
+        <div class="dropzone">
+            <InputFile OnChange="OnChange" multiple accept="image/jpeg,image/png,image/webp,image/heic" aria-label="@Label" />
+            <Icon Name="camera" Size="22" />
+            <div class="mt-4"><strong>@Label</strong> or drag photos here</div>
+            <div class="xs subtle">JPEG, PNG, WebP or HEIC · up to @Max photos · 10 MB each</div>
+        </div>
+    }
+    @if (reading) {<div class="row small muted"><span class="spinner"></span> Reading photos…</div>}
+    @if (error is not null) {<span class="validation-message">@error</span>}
+    @if (Files.Count > 0)
+    {
+        <div class="photo-grid">
+            @for (var i = 0; i < Files.Count; i++)
+            {
+                var index = i;
+                var f = Files[i];
+                <div class="photo-tile" style="cursor:default">
+                    <img src="@($"data:{f.ContentType};base64,{Convert.ToBase64String(f.Content)}")" alt="@f.FileName" />
+                    <button type="button" class="remove" aria-label="Remove @f.FileName" @onclick="() => Remove(index)"><Icon Name="x" Size="13" Stroke="2.6" /></button>
+                </div>
+            }
+        </div>
+        <span class="xs subtle">@Files.Count of @Max selected</span>
+    }
+</div>
+@code {
+    [Parameter] public List<UploadFile> Files { get; set; } = new();
+    [Parameter] public EventCallback<List<UploadFile>> FilesChanged { get; set; }
+    [Parameter] public int Max { get; set; } = 6;
+    [Parameter] public string Label { get; set; } = "Add photos";
+    private bool reading;
+    private string? error;
+
+    private async Task OnChange(InputFileChangeEventArgs e)
+    {
+        error = null;
+        reading = true;
+        try
+        {
+            foreach (var file in e.GetMultipleFiles(Max))
+            {
+                if (Files.Count >= Max) { error = $"You can attach up to {Max} photos."; break; }
+                if (!UploadFile.AllowedImageTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase)) { error = $"{file.Name} is not a supported image."; continue; }
+                if (file.Size > UploadFile.MaxPhotoBytes) { error = $"{file.Name} is larger than 10 MB."; continue; }
+                await using var stream = file.OpenReadStream(UploadFile.MaxPhotoBytes);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                Files.Add(new UploadFile(file.Name, file.ContentType, ms.ToArray()));
+            }
+            await FilesChanged.InvokeAsync(Files);
+        }
+        catch (Exception ex) { error = "Couldn't read the photo: " + ex.Message; }
+        finally { reading = false; }
+    }
+
+    private async Task Remove(int index)
+    {
+        Files.RemoveAt(index);
+        await FilesChanged.InvokeAsync(Files);
+    }
+}

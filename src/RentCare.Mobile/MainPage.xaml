@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:mobile="clr-namespace:RentCare.Shared.Mobile;assembly=RentCare.Shared"
+             x:Class="RentCare.Mobile.MainPage"
+             BackgroundColor="#800021">
+
+    <!-- Hosts the shared Razor mobile UI (RentCare.Shared/Mobile) inside a native WebView. -->
+    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">
+        <BlazorWebView.RootComponents>
+            <RootComponent Selector="#app" ComponentType="{x:Type mobile:MobileRoutes}" />
+        </BlazorWebView.RootComponents>
+    </BlazorWebView>
+
+</ContentPage>

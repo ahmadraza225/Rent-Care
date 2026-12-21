@@ -1,0 +1,80 @@
+@page "/units"
+@inject IUnitService Units
+@inject IPropertyService Properties
+@inject ToastService Toasts
+
+<PageTitle>Units · RentCare</PageTitle>
+<PageHeader Title="Units" Subtitle="All apartments and homes across the portfolio." />
+
+<div class="card">
+    <div class="filter-bar">
+        <SearchInput @bind-Value="search" Placeholder="Search unit or tenant" />
+        <select class="select" @bind="propertyFilter" aria-label="Property"><option value="">All properties</option>@foreach (var p in properties) {<option value="@p.Id">@p.Name</option>}</select>
+        <select class="select" @bind="statusFilter" aria-label="Status"><option value="">All statuses</option>@foreach (var s in Enum.GetValues<UnitStatus>()) {<option value="@s">@Display.Label(s)</option>}</select>
+        <span class="filter-summary">@Filtered.Count() of @(units?.Count ?? 0) units</span>
+    </div>
+    @if (error is not null) { <ErrorState Message="@error" OnRetry="LoadAsync" /> }
+    else if (units is null) { <LoadingState Rows="8" Variant="rows" /> }
+    else if (!Filtered.Any()) { <EmptyState Icon="door" Title="No units match" Message="Change the filters to see more units." /> }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Unit</th><th>Property</th><th>Layout</th><th class="num">Rent / month</th><th>Status</th><th>Tenant</th><th>Lease ends</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var u in Filtered.Take(limit))
+                    {
+                        <tr>
+                            <td class="cell-title">@u.UnitNumber</td>
+                            <td><a href="@($"properties/{u.PropertyId}")">@u.PropertyName</a></td>
+                            <td class="small">@u.Bedrooms bed · @u.Bathrooms bath · @u.AreaSqm.ToString("0") m²</td>
+                            <td class="num">£@u.MonthlyRent.ToString("N0")</td>
+                            <td><Badge Tone="@Tones.For(u.Status)" Dot="true">@Display.Label(u.Status)</Badge></td>
+                            <td class="small">@(u.CurrentTenantName ?? "—")</td>
+                            <td class="small">@(u.LeaseEnd?.ToString("d MMM yyyy") ?? "—")</td>
+                            <td class="actions-cell"><button class="btn btn-sm btn-ghost" @onclick="() => Edit(u)"><Icon Name="edit" Size="14" />Edit</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Filtered.Count() > limit) {<div class="pagination"><span>Showing @limit of @Filtered.Count()</span><button class="btn btn-sm" @onclick="() => limit += 25">Show more</button></div>}
+    }
+</div>
+<UnitFormDialog @bind-IsOpen="formOpen" Existing="editing" PropertyId="@(editing?.PropertyId ?? Guid.Empty)" PropertyName="@editing?.PropertyName" OnSaved="Saved" />
+
+@code {
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusParam { get; set; }
+    private IReadOnlyList<UnitDto>? units;
+    private IReadOnlyList<PropertyDto> properties = [];
+    private string? search, propertyFilter, statusFilter, error;
+    private int limit = 25;
+    private bool formOpen;
+    private UnitDto? editing;
+
+    private IEnumerable<UnitDto> Filtered => (units ?? []).Where(u =>
+        (string.IsNullOrEmpty(propertyFilter) || u.PropertyId.ToString() == propertyFilter) &&
+        (string.IsNullOrEmpty(statusFilter) || u.Status.ToString() == statusFilter) &&
+        (string.IsNullOrWhiteSpace(search) || u.UnitNumber.Contains(search, StringComparison.OrdinalIgnoreCase) || (u.CurrentTenantName?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        statusFilter = StatusParam;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            var p = Properties.GetAllAsync();
+            units = await Units.GetAllAsync();
+            properties = await p;
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+    }
+
+    private void Edit(UnitDto u) { editing = u; formOpen = true; }
+    private async Task Saved(UnitDto u) { Toasts.Success("Unit updated", $"{u.PropertyName} · {u.UnitNumber}"); await LoadAsync(); }
+}

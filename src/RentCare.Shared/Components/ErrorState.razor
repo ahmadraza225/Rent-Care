@@ -1,0 +1,11 @@
+<div class="state error" role="alert">
+    <div class="state-icon"><Icon Name="alert" Size="22" /></div>
+    <h3>@Title</h3>
+    <p>@Message</p>
+    @if (OnRetry.HasDelegate) {<button class="btn" @onclick="OnRetry"><Icon Name="refresh" Size="15" />Try again</button>}
+</div>
+@code {
+    [Parameter] public string Title { get; set; } = "Something went wrong";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+}

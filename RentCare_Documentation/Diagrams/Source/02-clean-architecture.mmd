@@ -1,0 +1,13 @@
+flowchart TB
+  P["Presentation<br/>RentCare.Web · RentCare.Mobile · RentCare.Mobile.Preview · RentCare.Api · RentCare.Shared"]
+  I["Infrastructure<br/>RentCare.Infrastructure (Demo · Http · SignalR client · Cache · AI retrieval)<br/>RentCare.Infrastructure.Server (EF Core · Semantic Kernel · Background · Storage)<br/>RentCare.Infrastructure.Offline (SQLite)"]
+  A["Application<br/>Service interfaces · DTOs · request models · validation · display rules"]
+  D["Domain<br/>Entities · enums · MaintenanceWorkflow state machine"]
+  P --> A
+  P --> I
+  I --> A
+  A --> D
+  style D fill:#800021,color:#fff,stroke:#4a0717
+  style A fill:#d1305f,color:#fff,stroke:#881144
+  style I fill:#f9dcdf,color:#243a66,stroke:#ec8499
+  style P fill:#fff,color:#243a66,stroke:#ec8499

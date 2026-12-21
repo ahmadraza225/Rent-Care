@@ -1,0 +1,23 @@
+@inject NavigationManager Nav
+<div class="table-wrap">
+    <table class="table">
+        <thead><tr><th>Job</th>@if (ShowWorker) {<th>Worker</th>}<th>Location</th><th>Priority</th><th>Status</th><th class="right">Scheduled</th></tr></thead>
+        <tbody>
+            @foreach (var j in Jobs)
+            {
+                <tr class="clickable" @onclick='() => Nav.NavigateTo($"maintenance/{j.MaintenanceRequestId}")'>
+                    <td><div class="cell-title">@j.Title</div><div class="cell-sub"><span class="mono">@j.ReferenceNumber</span> · @Display.Label(j.Category)</div></td>
+                    @if (ShowWorker) {<td><Person Name="@j.WorkerName" /></td>}
+                    <td><div class="small">@j.PropertyName</div><div class="cell-sub">Unit @j.UnitNumber</div></td>
+                    <td><PriorityBadge Priority="j.Priority" /></td>
+                    <td><WorkOrderBadge Status="j.Status" /></td>
+                    <td class="right small nowrap">@(j.ScheduledFor?.LocalDateTime.ToString("ddd d MMM, HH:mm") ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WorkOrderDto> Jobs { get; set; } = [];
+    [Parameter] public bool ShowWorker { get; set; }
+}

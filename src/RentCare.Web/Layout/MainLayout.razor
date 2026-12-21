@@ -1,0 +1,155 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IAuthService Auth
+@inject NavigationManager Nav
+@inject INotificationService Notifications
+@inject IMaintenanceRequestService Requests
+@inject IRealtimeClient Realtime
+@inject ToastService Toasts
+
+@if (Auth.CurrentUser is not { } me)
+{
+    <LoadingState Message="Redirecting to sign in…" />
+}
+else if (me.Role is not (UserRole.Manager or UserRole.Admin))
+{
+    <div class="auth-main" style="min-height:100vh">
+        <div class="card" style="max-width:460px">
+            <div class="card-body stack">
+                <span class="state-icon" style="width:44px;height:44px;border-radius:10px;background:var(--rc-accent-soft);color:var(--rc-accent);display:grid;place-items:center"><Icon Name="lock" Size="22" /></span>
+                <h1>This dashboard is for property managers</h1>
+                <p class="muted">You're signed in as <strong>@me.FullName</strong> (@Display.Label(me.Role)). Tenants and maintenance workers use the RentCare mobile app to report and manage repairs.</p>
+                <button class="btn btn-primary" @onclick="SignOut"><Icon Name="logout" Size="16" />Sign out</button>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="app-shell @(navOpen ? "nav-open" : "")">
+        <aside class="sidebar" aria-label="Main navigation">
+            <div class="sidebar-brand">
+                <span class="brand-mark"><Icon Name="home" Size="17" Stroke="2.3" /></span>
+                <div><span class="brand-name">RentCare</span><span class="brand-sub">Property management</span></div>
+            </div>
+            <nav class="sidebar-nav" @onclick="() => navOpen = false">
+                <NavLink class="nav-link" href="" Match="NavLinkMatch.All"><Icon Name="grid" Size="17" />Overview</NavLink>
+                <div class="nav-section">Maintenance</div>
+                <NavLink class="nav-link" href="maintenance"><Icon Name="clipboard" Size="17" />Requests
+                    @if (openCount > 0) {<span class="nav-count @(urgentCount > 0 ? "urgent" : "")" title="@urgentCount urgent">@openCount</span>}</NavLink>
+                <NavLink class="nav-link" href="work-orders"><Icon Name="wrench" Size="17" />Work orders</NavLink>
+                <NavLink class="nav-link" href="schedule"><Icon Name="calendar" Size="17" />Schedule</NavLink>
+                <NavLink class="nav-link" href="workers"><Icon Name="hardhat" Size="17" />Workers</NavLink>
+                <div class="nav-section">Portfolio</div>
+                <NavLink class="nav-link" href="properties"><Icon Name="building" Size="17" />Properties</NavLink>
+                <NavLink class="nav-link" href="units"><Icon Name="door" Size="17" />Units</NavLink>
+                <NavLink class="nav-link" href="tenants"><Icon Name="users" Size="17" />Tenants</NavLink>
+                <div class="nav-section">Communication</div>
+                <NavLink class="nav-link" href="announcements"><Icon Name="megaphone" Size="17" />Announcements</NavLink>
+                <NavLink class="nav-link" href="documents"><Icon Name="file" Size="17" />Documents</NavLink>
+                <NavLink class="nav-link" href="notifications"><Icon Name="bell" Size="17" />Notifications
+                    @if (unread > 0) {<span class="nav-count">@unread</span>}</NavLink>
+                <div class="nav-section">Insights</div>
+                <NavLink class="nav-link" href="reports"><Icon Name="chart" Size="17" />Reports</NavLink>
+                <NavLink class="nav-link" href="assistant"><Icon Name="sparkles" Size="17" />AI assistant</NavLink>
+                <NavLink class="nav-link" href="settings"><Icon Name="settings" Size="17" />Settings</NavLink>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="profile" title="Profile"><Avatar Name="@me.FullName" /></a>
+                <div class="who"><strong>@me.FullName</strong><span>@Display.Label(me.Role)</span></div>
+                <button class="icon-btn" style="color:#8796ad" title="Sign out" aria-label="Sign out" @onclick="SignOut"><Icon Name="logout" Size="17" /></button>
+            </div>
+        </aside>
+        <div class="main">
+            <DemoBanner />
+            <header class="topbar">
+                <button class="icon-btn menu-toggle" aria-label="Open navigation" @onclick="() => navOpen = !navOpen"><Icon Name="menu" Size="20" /></button>
+                <form class="global-search" @onsubmit="GlobalSearch">
+                    <div class="input-icon"><Icon Name="search" Size="16" /><input class="input" style="height:36px" placeholder="Search requests by reference, title, tenant or unit…" @bind="searchText" aria-label="Search requests" /></div>
+                </form>
+                <div class="topbar-actions">
+                    <a class="btn btn-sm btn-ghost" href="assistant"><Icon Name="sparkles" Size="15" />Ask AI</a>
+                    <NotificationBell />
+                    <a href="profile" class="icon-btn" title="Profile" aria-label="Profile"><Icon Name="user" Size="18" /></a>
+                </div>
+            </header>
+            <main class="content">
+                @Body
+            </main>
+        </div>
+    </div>
+}
+
+@code {
+    private bool navOpen;
+    private int openCount, urgentCount, unread;
+    private string? searchText;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.AuthStateChanged += OnAuthChanged;
+        Notifications.NotificationsChanged += OnNotificationsChanged;
+        Realtime.EventReceived += OnRealtime;
+        if (!Auth.IsAuthenticated) { RedirectToLogin(); return; }
+        await Realtime.ConnectAsync();
+        await RefreshCountersAsync();
+    }
+
+    private void RedirectToLogin()
+    {
+        var relative = Nav.ToBaseRelativePath(Nav.Uri);
+        Nav.NavigateTo(string.IsNullOrEmpty(relative) ? "login" : $"login?returnUrl={Uri.EscapeDataString(relative)}");
+    }
+
+    private async Task RefreshCountersAsync()
+    {
+        if (Auth.CurrentUser?.Role is not (UserRole.Manager or UserRole.Admin)) return;
+        try
+        {
+            var open = await Requests.QueryAsync(new MaintenanceQuery { OpenOnly = true, PageSize = 200 });
+            openCount = open.TotalCount;
+            urgentCount = open.Items.Count(r => r.Priority >= Priority.High && r.Status is RequestStatus.Submitted or RequestStatus.UnderReview);
+            unread = await Notifications.GetUnreadCountAsync();
+        }
+        catch (Exception) { /* counters are decorative; page-level error states handle failures */ }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnAuthChanged()
+    {
+        if (!Auth.IsAuthenticated) InvokeAsync(RedirectToLogin);
+        else InvokeAsync(StateHasChanged);
+    }
+
+    private void OnNotificationsChanged() => _ = RefreshCountersAsync();
+
+    private void OnRealtime(RealtimeEvent e)
+    {
+        if (e is RequestCreatedEvent rc)
+            Toasts.Info($"New {rc.Priority.ToString().ToLowerInvariant()} priority request", $"{rc.ReferenceNumber} · {rc.Title}");
+        else if (e is RepairCompletedEvent done)
+            Toasts.Info("Repair awaiting approval", done.ReferenceNumber);
+        _ = RefreshCountersAsync();
+    }
+
+    private void GlobalSearch()
+    {
+        if (string.IsNullOrWhiteSpace(searchText)) return;
+        Nav.NavigateTo($"maintenance?search={Uri.EscapeDataString(searchText.Trim())}");
+        searchText = null;
+    }
+
+    private async Task SignOut()
+    {
+        await Realtime.DisconnectAsync();
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("login");
+    }
+
+    public void Dispose()
+    {
+        Auth.AuthStateChanged -= OnAuthChanged;
+        Notifications.NotificationsChanged -= OnNotificationsChanged;
+        Realtime.EventReceived -= OnRealtime;
+    }
+}

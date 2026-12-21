@@ -1,0 +1,192 @@
+@page "/maintenance"
+@inject IMaintenanceRequestService Requests
+@inject IPropertyService Properties
+@inject NavigationManager Nav
+
+<PageTitle>Maintenance requests · RentCare</PageTitle>
+<PageHeader Title="Maintenance requests" Subtitle="Review, prioritise and assign repair requests from tenants.">
+    <Actions>
+        <a class="btn" href="@CsvHref" download="rentcare-requests.csv"><Icon Name="download" Size="16" />Export CSV</a>
+        <a class="btn" href="schedule"><Icon Name="calendar" Size="16" />Schedule</a>
+    </Actions>
+</PageHeader>
+
+<div class="mb-16">
+    <Segmented TValue="string" Options="Views" Value="view" ValueChanged="SetView" />
+</div>
+
+<div class="card">
+    <div class="filter-bar">
+        <SearchInput Value="@query.Search" ValueChanged="SetSearch" Placeholder="Search reference, title, tenant, unit…" />
+        <select class="select" value="@(query.Status?.ToString() ?? "")" @onchange="e => SetStatus(e.Value?.ToString())" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            @foreach (var s in Enum.GetValues<RequestStatus>()) {<option value="@s">@Display.Label(s)</option>}
+        </select>
+        <select class="select" value="@(query.Priority?.ToString() ?? "")" @onchange="e => SetPriority(e.Value?.ToString())" aria-label="Filter by priority">
+            <option value="">All priorities</option>
+            @foreach (var p in Enum.GetValues<Priority>().Reverse()) {<option value="@p">@p</option>}
+        </select>
+        <select class="select" value="@(query.PropertyId?.ToString() ?? "")" @onchange="e => SetProperty(e.Value?.ToString())" aria-label="Filter by property">
+            <option value="">All properties</option>
+            @foreach (var p in properties) {<option value="@p.Id">@p.Name</option>}
+        </select>
+        <select class="select" value="@(query.Category?.ToString() ?? "")" @onchange="e => SetCategory(e.Value?.ToString())" aria-label="Filter by category">
+            <option value="">All categories</option>
+            @foreach (var c in Enum.GetValues<MaintenanceCategory>()) {<option value="@c">@Display.Label(c)</option>}
+        </select>
+        @if (HasFilters) {<button class="btn btn-sm btn-ghost" @onclick="ClearFilters"><Icon Name="x" Size="14" />Clear</button>}
+        <span class="filter-summary">@(result?.TotalCount ?? 0) requests</span>
+    </div>
+
+    @if (loading && result is null) { <LoadingState Rows="8" Variant="rows" /> }
+    else if (error is not null) { <ErrorState Message="@error" OnRetry="LoadAsync" /> }
+    else if (result is { TotalCount: 0 })
+    {
+        <EmptyState Icon="clipboard" Title="No requests match these filters" Message="Try clearing a filter or searching for something else.">
+            @if (HasFilters) {<button class="btn" @onclick="ClearFilters">Clear filters</button>}
+        </EmptyState>
+    }
+    else if (result is not null)
+    {
+        <div class="table-wrap" style="@(loading ? "opacity:.6" : "")">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th class="sortable" @onclick='() => Sort("newest")'>Request @SortMark("newest")</th>
+                        <th>Location</th>
+                        <th class="sortable" @onclick='() => Sort("priority")'>Priority @SortMark("priority")</th>
+                        <th>Status</th>
+                        <th>Assigned to</th>
+                        <th class="sortable right" @onclick='() => Sort("updated")'>Updated @SortMark("updated")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in result.Items)
+                    {
+                        <tr class="clickable" @onclick='() => Nav.NavigateTo($"maintenance/{r.Id}")'>
+                            <td>
+                                <div class="row" style="gap:10px">
+                                    <span class="li-icon"><Icon Name="@Icon.ForCategory(r.Category)" Size="16" /></span>
+                                    <div style="min-width:0">
+                                        <div class="cell-title">@r.Title</div>
+                                        <div class="cell-sub"><span class="mono">@r.ReferenceNumber</span> · @Display.Label(r.Category)@if (r.PhotoCount > 0) {<span> · <Icon Name="image" Size="12" /> @r.PhotoCount</span>}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td><div>@r.PropertyName</div><div class="cell-sub">Unit @r.UnitNumber · @r.TenantName</div></td>
+                            <td><PriorityBadge Priority="r.Priority" />@if (r.IsOverdue(DateTimeOffset.UtcNow)) {<div class="xs" style="color:var(--rc-red)">Response overdue</div>}</td>
+                            <td><StatusBadge Status="r.Status" /></td>
+                            <td>@if (r.AssignedWorkerName is not null) {<Person Name="@r.AssignedWorkerName" Sub="@(r.ScheduledFor?.LocalDateTime.ToString("ddd d MMM, HH:mm"))" />} else {<span class="subtle small">Unassigned</span>}</td>
+                            <td class="right nowrap small subtle">@Display.Relative(r.UpdatedAt)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="pagination">
+            <span>Showing @((result.Page - 1) * result.PageSize + 1)–@((result.Page - 1) * result.PageSize + result.Items.Count) of @result.TotalCount</span>
+            <div class="row">
+                <button class="btn btn-sm" disabled="@(!result.HasPrevious)" @onclick="() => Page(-1)"><Icon Name="chevron-left" Size="14" />Previous</button>
+                <span>Page @result.Page of @result.TotalPages</span>
+                <button class="btn btn-sm" disabled="@(!result.HasNext)" @onclick="() => Page(1)">Next<Icon Name="chevron-right" Size="14" /></button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusParam { get; set; }
+    [SupplyParameterFromQuery(Name = "priority")] public string? PriorityParam { get; set; }
+    [SupplyParameterFromQuery(Name = "search")] public string? SearchParam { get; set; }
+    [SupplyParameterFromQuery(Name = "propertyId")] public Guid? PropertyParam { get; set; }
+    [SupplyParameterFromQuery(Name = "open")] public bool? OpenParam { get; set; }
+
+    private readonly MaintenanceQuery query = new() { PageSize = 15 };
+    private PagedResult<MaintenanceRequestSummaryDto>? result;
+    private IReadOnlyList<PropertyDto> properties = [];
+    private bool loading = true;
+    private string? error;
+    private string view = "all";
+
+    private static readonly IReadOnlyList<(string, string, int?)> Views =
+    [
+        ("All requests", "all", null), ("Open", "open", null), ("New", "new", null), ("Needs assignment", "review", null),
+        ("In progress", "active", null), ("Awaiting approval", "approval", null), ("Closed", "closed", null)
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        query.Status = Enum.TryParse<RequestStatus>(StatusParam, out var s) ? s : null;
+        query.Priority = Enum.TryParse<Priority>(PriorityParam, out var p) ? p : null;
+        query.Search = SearchParam;
+        query.PropertyId = PropertyParam;
+        query.OpenOnly = OpenParam ?? false;
+        view = query.OpenOnly ? "open" : query.Status switch
+        {
+            RequestStatus.Submitted => "new", RequestStatus.UnderReview => "review", RequestStatus.InProgress => "active",
+            RequestStatus.Completed => "approval", RequestStatus.Approved => "closed", _ => "all"
+        };
+        query.Page = 1;
+        if (properties.Count == 0)
+        {
+            try { properties = await Properties.GetAllAsync(); } catch { /* filter list is optional */ }
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true; error = null;
+        try { result = await Requests.QueryAsync(query); }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { loading = false; }
+    }
+
+    private bool HasFilters => query.Status is not null || query.Priority is not null || query.PropertyId is not null || query.Category is not null || !string.IsNullOrWhiteSpace(query.Search) || query.OpenOnly;
+
+    private async Task SetView(string v)
+    {
+        view = v;
+        query.Status = null; query.OpenOnly = false;
+        switch (v)
+        {
+            case "open": query.OpenOnly = true; break;
+            case "new": query.Status = RequestStatus.Submitted; break;
+            case "review": query.Status = RequestStatus.UnderReview; break;
+            case "active": query.Status = RequestStatus.InProgress; break;
+            case "approval": query.Status = RequestStatus.Completed; break;
+            case "closed": query.Status = RequestStatus.Approved; break;
+        }
+        query.Page = 1;
+        await LoadAsync();
+    }
+
+    private Task SetSearch(string? s) { query.Search = s; query.Page = 1; return LoadAsync(); }
+    private Task SetStatus(string? v) { query.Status = Enum.TryParse<RequestStatus>(v, out var s) ? s : null; query.Page = 1; view = "all"; return LoadAsync(); }
+    private Task SetPriority(string? v) { query.Priority = Enum.TryParse<Priority>(v, out var p) ? p : null; query.Page = 1; return LoadAsync(); }
+    private Task SetProperty(string? v) { query.PropertyId = Guid.TryParse(v, out var g) ? g : null; query.Page = 1; return LoadAsync(); }
+    private Task SetCategory(string? v) { query.Category = Enum.TryParse<MaintenanceCategory>(v, out var c) ? c : null; query.Page = 1; return LoadAsync(); }
+    private Task Page(int delta) { query.Page += delta; return LoadAsync(); }
+    private Task Sort(string by) { query.SortBy = by; query.Page = 1; return LoadAsync(); }
+    private MarkupString SortMark(string by) => (MarkupString)(query.SortBy == by ? "↓" : "");
+
+    private async Task ClearFilters()
+    {
+        query.Status = null; query.Priority = null; query.PropertyId = null; query.Category = null; query.Search = null; query.OpenOnly = false; query.Page = 1;
+        view = "all";
+        if (Nav.Uri.Contains('?')) Nav.NavigateTo("maintenance");
+        else await LoadAsync();
+    }
+
+    private string CsvHref
+    {
+        get
+        {
+            if (result is null) return "#";
+            var sb = new System.Text.StringBuilder("Reference,Title,Category,Priority,Status,Property,Unit,Tenant,Assigned,Created\n");
+            foreach (var r in result.Items)
+                sb.Append($"{r.ReferenceNumber},\"{r.Title.Replace("\"", "\"\"")}\",{Display.Label(r.Category)},{r.Priority},{Display.Label(r.Status)},\"{r.PropertyName}\",{r.UnitNumber},\"{r.TenantName}\",\"{r.AssignedWorkerName}\",{r.CreatedAt:yyyy-MM-dd HH:mm}\n");
+            return "data:text/csv;charset=utf-8," + Uri.EscapeDataString(sb.ToString());
+        }
+    }
+}

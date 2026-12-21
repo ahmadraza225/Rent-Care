@@ -1,0 +1,21 @@
+@page "/tenant/announcements"
+@inject INoticeService Notices
+
+<PageTitle>Announcements · RentCare</PageTitle>
+<MAppBar Title="Announcements" BackHref="tenant" />
+<div class="m-content">
+    <Loadable T="IReadOnlyList<NoticeDto>" Load="ct => Notices.GetForMeAsync(ct)" IsEmpty="l => l.Count == 0" LoadingVariant="rows">
+        <Empty><EmptyState Icon="megaphone" Title="No announcements" Message="Notices from your property manager will appear here." /></Empty>
+        <ChildContent>
+            @foreach (var n in context)
+            {
+                <article class="m-card m-card-body">
+                    <div class="row-between"><Badge Tone="@Tones.For(n.Category)">@n.Category</Badge>@if (n.IsPinned) {<span class="xs subtle row" style="gap:4px"><Icon Name="pin-tack" Size="12" />Pinned</span>}</div>
+                    <h2 class="mt-8" style="font-size:16px">@n.Title</h2>
+                    <p class="small mt-4" style="white-space:pre-wrap">@n.Body</p>
+                    <div class="xs subtle mt-8">@n.AuthorName · @n.PublishedAt.LocalDateTime.ToString("d MMM yyyy")@(n.ExpiresAt is { } e ? $" · until {e.LocalDateTime:d MMM}" : "")</div>
+                </article>
+            }
+        </ChildContent>
+    </Loadable>
+</div>

@@ -1,0 +1,46 @@
+@page "/register"
+@inject IAuthService Auth
+@inject NavigationManager Nav
+@inject UiEnvironment Env
+
+<PageTitle>Create account · RentCare</PageTitle>
+<div class="m-auth">
+    <MAppBar Title="Create your account" BackHref="login" />
+    <div class="m-auth-body">
+        <p class="muted">Use the invitation code from your property manager to link your account to your home.</p>
+        @if (Env.IsDemo) {<div class="alert alert-info"><Icon Name="info" Size="16" /><span>Demo codes: <span class="mono">WELCOME24</span> (tenant) or <span class="mono">CREW2026</span> (maintenance worker).</span></div>}
+        <EditForm Model="model" OnValidSubmit="SubmitAsync" FormName="m-register">
+            <DataAnnotationsValidator />
+            <div class="stack">
+                @if (error is not null) {<div class="alert alert-danger"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+                <FormField Label="Full name" Required="true" For="r-name"><InputText id="r-name" class="input" autocomplete="name" @bind-Value="model.FullName" /><ValidationMessage For="() => model.FullName" /></FormField>
+                <FormField Label="Email" Required="true" For="r-email"><InputText id="r-email" class="input" type="email" autocomplete="email" @bind-Value="model.Email" /><ValidationMessage For="() => model.Email" /></FormField>
+                <FormField Label="Mobile number" For="r-phone"><InputText id="r-phone" class="input" type="tel" autocomplete="tel" @bind-Value="model.Phone" /><ValidationMessage For="() => model.Phone" /></FormField>
+                <FormField Label="Invitation code" Required="true" For="r-code"><InputText id="r-code" class="input" style="text-transform:uppercase" @bind-Value="model.InviteCode" /><ValidationMessage For="() => model.InviteCode" /></FormField>
+                <FormField Label="Password" Required="true" For="r-pass" Hint="At least 8 characters with a number."><InputText id="r-pass" class="input" type="password" autocomplete="new-password" @bind-Value="model.Password" /><ValidationMessage For="() => model.Password" /></FormField>
+                <FormField Label="Confirm password" Required="true" For="r-pass2"><InputText id="r-pass2" class="input" type="password" autocomplete="new-password" @bind-Value="model.ConfirmPassword" /><ValidationMessage For="() => model.ConfirmPassword" /></FormField>
+                <label class="check"><InputCheckbox @bind-Value="model.AcceptTerms" />I agree to the RentCare terms of use and privacy notice.</label>
+                <ValidationMessage For="() => model.AcceptTerms" />
+                <button class="btn btn-primary btn-block" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}Create account</button>
+                <div class="center small muted">Already registered? <a href="login">Sign in</a></div>
+            </div>
+        </EditForm>
+    </div>
+</div>
+@code {
+    private readonly RegisterRequest model = new();
+    private bool busy;
+    private string? error;
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        try
+        {
+            model.InviteCode = model.InviteCode.Trim().ToUpperInvariant();
+            await Auth.RegisterAsync(model);
+            Nav.NavigateTo(Auth.CurrentUser?.Role == UserRole.Worker ? "worker" : "tenant");
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+}

@@ -1,0 +1,52 @@
+@page "/profile"
+@inject IAuthService Auth
+@inject ToastService Toasts
+@inject NavigationManager Nav
+
+<PageTitle>Profile · RentCare</PageTitle>
+<PageHeader Title="Your profile" Subtitle="Personal details used across RentCare." />
+@if (Auth.CurrentUser is { } me)
+{
+    <div class="grid grid-main-side">
+        <Card Title="Personal details">
+            <EditForm Model="model" OnValidSubmit="SaveAsync" FormName="profile">
+                <DataAnnotationsValidator />
+                <div class="stack">
+                    <div class="row"><Avatar Name="@me.FullName" Size="xl" /><div><div class="strong">@me.FullName</div><div class="small muted">@Display.Label(me.Role)</div></div></div>
+                    <div class="form-grid">
+                        <FormField Label="Full name" Required="true" For="pf-name"><InputText id="pf-name" class="input" @bind-Value="model.FullName" /><ValidationMessage For="() => model.FullName" /></FormField>
+                        <FormField Label="Phone" For="pf-phone"><InputText id="pf-phone" class="input" @bind-Value="model.Phone" /><ValidationMessage For="() => model.Phone" /></FormField>
+                        <FormField Label="Email" Hint="Contact an administrator to change your sign-in email." Class="span-2"><input class="input" value="@me.Email" disabled /></FormField>
+                    </div>
+                    <div><button class="btn btn-primary" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}Save changes</button></div>
+                </div>
+            </EditForm>
+        </Card>
+        <Card Title="Session">
+            <dl class="dl" style="grid-template-columns:110px 1fr">
+                <dt>Signed in as</dt><dd>@me.Email</dd>
+                <dt>Role</dt><dd>@Display.Label(me.Role)</dd>
+                <dt>Session</dt><dd>@(Auth.Session?.IsDemo == true ? "Demo session (not a real token)" : "Supabase session")</dd>
+                <dt>Expires</dt><dd>@Auth.Session?.ExpiresAt.LocalDateTime.ToString("d MMM, HH:mm")</dd>
+            </dl>
+            <hr />
+            <button class="btn btn-danger" @onclick="SignOut"><Icon Name="logout" Size="16" />Sign out</button>
+        </Card>
+    </div>
+}
+@code {
+    private UpdateProfileRequest model = new();
+    private bool busy;
+    protected override void OnInitialized()
+    {
+        if (Auth.CurrentUser is { } me) model = new UpdateProfileRequest { FullName = me.FullName, Phone = me.Phone };
+    }
+    private async Task SaveAsync()
+    {
+        busy = true;
+        try { await Auth.UpdateProfileAsync(model); Toasts.Success("Profile updated"); }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+    private async Task SignOut() { await Auth.LogoutAsync(); Nav.NavigateTo("login"); }
+}

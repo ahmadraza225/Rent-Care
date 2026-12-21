@@ -1,0 +1,107 @@
+@page "/"
+@inject IDashboardService Dashboard
+@inject IAuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Overview · RentCare</PageTitle>
+<PageHeader Title="@($"Good {DayPart()}, {Auth.CurrentUser?.FirstName}")" Subtitle="@($"Portfolio overview · {DateTime.Now:dddd d MMMM yyyy}")">
+    <Actions>
+        <a class="btn" href="reports"><Icon Name="chart" Size="16" />Reports</a>
+        <a class="btn btn-primary" href="maintenance?status=Submitted"><Icon Name="clipboard" Size="16" />Review new requests</a>
+    </Actions>
+</PageHeader>
+
+<Loadable T="ManagerDashboardDto" Load="ct => Dashboard.GetManagerDashboardAsync(ct)" LoadingVariant="cards" LoadingRows="8" @ref="loader">
+    <div class="stack">
+        <div class="grid grid-kpi">
+            <KpiCard Label="Properties" Value="@context.TotalProperties.ToString()" Icon="building" Href="properties" Hint="@($"{context.TotalUnits} units across the portfolio")" />
+            <KpiCard Label="Occupancy" Value="@($"{(context.TotalUnits == 0 ? 0 : context.OccupiedUnits * 100 / context.TotalUnits)}%")" Icon="door" Tone="green" Href="units">
+                <HintContent>@context.OccupiedUnits occupied · @context.VacantUnits vacant</HintContent>
+            </KpiCard>
+            <KpiCard Label="Tenants" Value="@context.TotalTenants.ToString()" Icon="users" Href="tenants" Hint="With an active tenancy" />
+            <KpiCard Label="Open requests" Value="@context.OpenRequests.ToString()" Icon="clipboard" Tone="accent" Href="maintenance?open=true">
+                <HintContent><span class="@(context.UrgentRequests > 0 ? "down" : "")">@context.UrgentRequests urgent</span> · @context.AwaitingApproval awaiting approval</HintContent>
+            </KpiCard>
+        </div>
+        <div class="grid grid-kpi">
+            <KpiCard Label="Total units" Value="@context.TotalUnits.ToString()" Icon="layers" Href="units" Hint="@($"{context.OccupiedUnits} occupied")" />
+            <KpiCard Label="Vacant units" Value="@context.VacantUnits.ToString()" Icon="key" Href="units?status=Vacant" Hint="Available to let" />
+            <KpiCard Label="Urgent requests" Value="@context.UrgentRequests.ToString()" Icon="alert" Tone="red" Href="maintenance?priority=Emergency" Hint="High & emergency, still open" />
+            <KpiCard Label="Completed jobs" Value="@context.CompletedJobs.ToString()" Icon="check-circle" Tone="green" Href="maintenance?status=Approved" Hint="@($"Avg. resolution {FormatHours(context.AvgResolutionHours)}")" />
+        </div>
+
+        <div class="grid grid-main-side">
+            <Card Title="Recent maintenance requests" Flush="true">
+                <Actions><a class="btn btn-sm btn-ghost" href="maintenance">View all<Icon Name="arrow-right" Size="14" /></a></Actions>
+                <ChildContent>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead><tr><th>Request</th><th>Location</th><th>Priority</th><th>Status</th><th class="right">Reported</th></tr></thead>
+                            <tbody>
+                                @foreach (var r in context.RecentRequests)
+                                {
+                                    <tr class="clickable" @onclick='() => Nav.NavigateTo($"maintenance/{r.Id}")'>
+                                        <td><div class="cell-title">@r.Title</div><div class="cell-sub mono">@r.ReferenceNumber · @Display.Label(r.Category)</div></td>
+                                        <td><div>@r.PropertyName</div><div class="cell-sub">Unit @r.UnitNumber · @r.TenantName</div></td>
+                                        <td><PriorityBadge Priority="r.Priority" /></td>
+                                        <td><StatusBadge Status="r.Status" /></td>
+                                        <td class="right nowrap subtle small">@Display.Relative(r.CreatedAt)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </ChildContent>
+            </Card>
+            <Card Title="Latest activity" Flush="true">
+                <div class="list">
+                    @foreach (var a in context.RecentActivity)
+                    {
+                        <a class="list-item" href="@($"maintenance/{a.RequestId}")">
+                            <span class="t-dot li-icon tone-@Tones.For(Enum.Parse<RequestStatus>(a.Kind))"><Icon Name="@StatusTimeline.IconFor(Enum.Parse<RequestStatus>(a.Kind))" Size="15" /></span>
+                            <div class="grow">
+                                <div class="small"><span class="strong">@a.Actor</span> @a.Action</div>
+                                <div class="small muted truncate">@a.Subject</div>
+                                <div class="xs subtle">@Display.Relative(a.OccurredAt)</div>
+                            </div>
+                        </a>
+                    }
+                </div>
+            </Card>
+        </div>
+
+        <div class="grid grid-3">
+            <Card Title="Requests by status" Sub="all time">
+                <DonutChart Points="context.StatusBreakdown" UseKeyColors="true" CenterLabel="requests" AriaLabel="Requests by status" />
+            </Card>
+            <Card Title="Issue categories">
+                <BarChart Points="context.CategoryBreakdown.Take(7).ToList()" />
+            </Card>
+            <Card Title="Worker workload" Flush="true">
+                <Actions><a class="btn btn-sm btn-ghost" href="workers">Manage</a></Actions>
+                <ChildContent>
+                    <div class="list">
+                        @foreach (var w in context.WorkerLoad.Take(6))
+                        {
+                            <a class="list-item" href="@($"workers/{w.WorkerId}")" style="align-items:center">
+                                <Avatar Name="@w.WorkerName" Size="sm" />
+                                <div class="grow">
+                                    <div class="row-between"><span class="small strong">@w.WorkerName</span><span class="xs subtle">@w.Active / @w.Capacity jobs</span></div>
+                                    <Meter Value="@(w.Capacity == 0 ? 0 : w.Active / (double)w.Capacity)" Title="@($"{w.Active} of {w.Capacity} active jobs")" />
+                                    <div class="xs subtle mt-4">@w.Specialisation</div>
+                                </div>
+                                <Badge Tone="@Tones.For(w.Availability)" Dot="true">@Display.Label(w.Availability)</Badge>
+                            </a>
+                        }
+                    </div>
+                </ChildContent>
+            </Card>
+        </div>
+    </div>
+</Loadable>
+
+@code {
+    private Loadable<ManagerDashboardDto>? loader;
+    private static string DayPart() => DateTime.Now.Hour switch { < 12 => "morning", < 18 => "afternoon", _ => "evening" };
+    private static string FormatHours(double h) => h < 48 ? $"{h:0} h" : $"{h / 24:0.#} days";
+}

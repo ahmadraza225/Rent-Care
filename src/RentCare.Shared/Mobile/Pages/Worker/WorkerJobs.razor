@@ -1,0 +1,29 @@
+@page "/worker/jobs"
+@inject IWorkOrderService WorkOrders
+
+<PageTitle>My jobs · RentCare</PageTitle>
+<MAppBar Title="Assigned jobs">
+    <Actions><a class="icon-btn" href="worker/history" aria-label="Job history"><Icon Name="history" Size="21" /></a></Actions>
+</MAppBar>
+<div class="m-content">
+    <Loadable T="IReadOnlyList<WorkOrderDto>" Load="ct => WorkOrders.GetMyJobsAsync(false, ct)" LoadingVariant="rows">
+        <div class="m-segment" role="tablist">
+            @foreach (var (label, key) in Tabs) {<button class="@(tab == key ? "active" : "")" @onclick="() => tab = key">@label (@context.Count(j => Match(j, key)))</button>}
+        </div>
+        @{ var items = context.Where(j => Match(j, tab)).ToList(); }
+        <div class="m-card">
+            @if (items.Count == 0) { <EmptyState Icon="wrench" Title="No jobs here" Message="New assignments from your property manager appear in Pending." /> }
+            @foreach (var j in items) { <MJobCard Job="j" /> }
+        </div>
+    </Loadable>
+</div>
+@code {
+    private string tab = "pending";
+    private static readonly (string, string)[] Tabs = [("Pending", "pending"), ("Active", "active"), ("Completed", "done")];
+    private static bool Match(WorkOrderDto j, string key) => key switch
+    {
+        "pending" => j.Status == WorkOrderStatus.Pending,
+        "active" => j.Status is WorkOrderStatus.Accepted or WorkOrderStatus.InProgress,
+        _ => j.Status == WorkOrderStatus.Completed
+    };
+}

@@ -1,0 +1,25 @@
+@page "/"
+@layout MobileAuthLayout
+@inject IAuthService Auth
+@inject NavigationManager Nav
+@if (Auth.CurrentUser is { Role: UserRole.Manager or UserRole.Admin } me)
+{
+    <div class="m-auth-body" style="justify-content:center">
+        <EmptyState Icon="grid" Title="Managers use the web dashboard" Message="@($"You're signed in as {me.FullName}. The RentCare mobile app is for tenants and maintenance workers.")">
+            <button class="btn btn-primary" @onclick="SignOut">Sign out</button>
+        </EmptyState>
+    </div>
+}
+else { <LoadingState /> }
+@code {
+    protected override void OnInitialized()
+    {
+        switch (Auth.CurrentUser?.Role)
+        {
+            case null: Nav.NavigateTo("login", replace: true); break;
+            case UserRole.Tenant: Nav.NavigateTo("tenant", replace: true); break;
+            case UserRole.Worker: Nav.NavigateTo("worker", replace: true); break;
+        }
+    }
+    private async Task SignOut() { await Auth.LogoutAsync(); Nav.NavigateTo("login"); }
+}

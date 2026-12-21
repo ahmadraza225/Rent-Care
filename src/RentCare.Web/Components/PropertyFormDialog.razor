@@ -1,0 +1,61 @@
+<Modal IsOpen="IsOpen" IsOpenChanged="IsOpenChanged" Title="@(Existing is null ? "Add property" : "Edit property")" Size="lg">
+    <ChildContent>
+        <EditForm Model="model" OnValidSubmit="SubmitAsync" id="property-form" FormName="property">
+            <DataAnnotationsValidator />
+            @if (error is not null) {<div class="alert alert-danger mb-12"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+            <div class="form-grid">
+                <FormField Label="Property name" Required="true" For="p-name" Class="span-2"><InputText id="p-name" class="input" @bind-Value="model.Name" /><ValidationMessage For="() => model.Name" /></FormField>
+                <FormField Label="Short code" Required="true" For="p-code" Hint="Used in references, e.g. HBR"><InputText id="p-code" class="input" @bind-Value="model.Code" maxlength="5" style="text-transform:uppercase" /><ValidationMessage For="() => model.Code" /></FormField>
+                <FormField Label="Type" For="p-type">
+                    <InputSelect id="p-type" class="select" @bind-Value="model.Type">@foreach (var t in Enum.GetValues<PropertyType>()) {<option value="@t">@Display.Label(t)</option>}</InputSelect>
+                </FormField>
+                <FormField Label="Address" Required="true" For="p-addr" Class="span-2"><InputText id="p-addr" class="input" @bind-Value="model.AddressLine" /><ValidationMessage For="() => model.AddressLine" /></FormField>
+                <FormField Label="City" Required="true" For="p-city"><InputText id="p-city" class="input" @bind-Value="model.City" /><ValidationMessage For="() => model.City" /></FormField>
+                <FormField Label="Postal code" Required="true" For="p-pc"><InputText id="p-pc" class="input" @bind-Value="model.PostalCode" /><ValidationMessage For="() => model.PostalCode" /></FormField>
+                <FormField Label="Year built" For="p-year"><InputNumber id="p-year" class="input" @bind-Value="model.YearBuilt" /><ValidationMessage For="() => model.YearBuilt" /></FormField>
+                <div></div>
+                <FormField Label="Description" For="p-desc" Class="span-2"><InputTextArea id="p-desc" class="textarea" rows="3" @bind-Value="model.Description" /></FormField>
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="() => IsOpenChanged.InvokeAsync(false)">Cancel</button>
+        <button class="btn btn-primary" type="submit" form="property-form" disabled="@busy">@if (busy) {<span class="spinner"></span>}@(Existing is null ? "Create property" : "Save changes")</button>
+    </Footer>
+</Modal>
+@code {
+    [Inject] IPropertyService Properties { get; set; } = default!;
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public PropertyDto? Existing { get; set; }
+    [Parameter] public EventCallback<PropertyDto> OnSaved { get; set; }
+    private PropertyUpsertRequest model = new();
+    private bool busy, wasOpen;
+    private string? error;
+
+    protected override void OnParametersSet()
+    {
+        if (IsOpen && !wasOpen)
+        {
+            error = null;
+            model = Existing is { } p
+                ? new PropertyUpsertRequest { Name = p.Name, Code = p.Code, AddressLine = p.AddressLine, City = p.City, PostalCode = p.PostalCode, Type = p.Type, YearBuilt = p.YearBuilt, Description = p.Description }
+                : new PropertyUpsertRequest();
+        }
+        wasOpen = IsOpen;
+    }
+
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        model.Code = model.Code.ToUpperInvariant();
+        try
+        {
+            var saved = Existing is null ? await Properties.CreateAsync(model) : await Properties.UpdateAsync(Existing.Id, model);
+            await IsOpenChanged.InvokeAsync(false);
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+}

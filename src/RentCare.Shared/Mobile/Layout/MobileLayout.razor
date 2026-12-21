@@ -1,0 +1,83 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IAuthService Auth
+@inject NavigationManager Nav
+@inject INotificationService Notifications
+@inject IRealtimeClient Realtime
+@inject ToastService Toasts
+@inject IServiceProvider Services
+
+<div class="m-app">
+    <DemoBanner />
+    @if (sync is { IsOnline: false }) {<div class="m-offline"><Icon Name="wifi-off" Size="13" /> Offline — showing saved data. Changes sync when you're back online.</div>}
+    @if (Auth.CurrentUser is not { } me)
+    {
+        <LoadingState Message="Signing you in…" />
+    }
+    else
+    {
+        @Body
+        @if (me.Role == UserRole.Tenant)
+        {
+            <nav class="m-tabbar" aria-label="Tabs">
+                <NavLink class="m-tab" href="tenant" Match="NavLinkMatch.All"><Icon Name="home" Size="22" />Home</NavLink>
+                <NavLink class="m-tab" href="tenant/requests" Match="NavLinkMatch.All"><Icon Name="clipboard" Size="22" />Requests</NavLink>
+                <NavLink class="m-tab fab" href="tenant/requests/new"><span class="fab-circle"><Icon Name="plus" Size="22" Stroke="2.4" /></span>Report</NavLink>
+                <NavLink class="m-tab" href="notifications"><Icon Name="bell" Size="22" />@if (unread > 0) {<span class="badge-dot">@unread</span>}Alerts</NavLink>
+                <NavLink class="m-tab" href="more"><Icon Name="menu" Size="22" />More</NavLink>
+            </nav>
+        }
+        else if (me.Role == UserRole.Worker)
+        {
+            <nav class="m-tabbar" aria-label="Tabs">
+                <NavLink class="m-tab" href="worker" Match="NavLinkMatch.All"><Icon Name="sun" Size="22" />Today</NavLink>
+                <NavLink class="m-tab" href="worker/jobs"><Icon Name="wrench" Size="22" />Jobs</NavLink>
+                <NavLink class="m-tab" href="worker/schedule"><Icon Name="calendar" Size="22" />Schedule</NavLink>
+                <NavLink class="m-tab" href="notifications"><Icon Name="bell" Size="22" />@if (unread > 0) {<span class="badge-dot">@unread</span>}Alerts</NavLink>
+                <NavLink class="m-tab" href="more"><Icon Name="menu" Size="22" />More</NavLink>
+            </nav>
+        }
+    }
+</div>
+
+@code {
+    private int unread;
+    private ISyncService? sync;
+
+    protected override async Task OnInitializedAsync()
+    {
+        sync = Services.GetService(typeof(ISyncService)) as ISyncService;
+        if (sync is not null) sync.SyncStateChanged += Refresh;
+        Auth.AuthStateChanged += OnAuthChanged;
+        Notifications.NotificationsChanged += OnNotifications;
+        Realtime.EventReceived += OnRealtime;
+        if (!Auth.IsAuthenticated) { Nav.NavigateTo("login"); return; }
+        await Realtime.ConnectAsync();
+        await CountAsync();
+        if (sync is not null) _ = sync.SyncAsync();
+    }
+
+    private async Task CountAsync()
+    {
+        try { if (Auth.IsAuthenticated) unread = await Notifications.GetUnreadCountAsync(); } catch { }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnAuthChanged() => InvokeAsync(() => { if (!Auth.IsAuthenticated) Nav.NavigateTo("login"); else StateHasChanged(); });
+    private void OnNotifications() => _ = CountAsync();
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void OnRealtime(RealtimeEvent e)
+    {
+        if (e is WorkerAssignedEvent a && Auth.CurrentUser?.Role == UserRole.Worker) Toasts.Info("New job assigned", a.ReferenceNumber);
+        else if (e is NotificationCreatedEvent n && n.Notification.Title != "Request received") Toasts.Info(n.Notification.Title, n.Notification.Message);
+    }
+
+    public void Dispose()
+    {
+        Auth.AuthStateChanged -= OnAuthChanged;
+        Notifications.NotificationsChanged -= OnNotifications;
+        Realtime.EventReceived -= OnRealtime;
+        if (sync is not null) sync.SyncStateChanged -= Refresh;
+    }
+}

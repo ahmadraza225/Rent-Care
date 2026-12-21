@@ -1,0 +1,33 @@
+@if (IsOpen)
+{
+    <div class="modal-backdrop" @onclick="BackdropClick">
+        <div class="modal @Size" role="dialog" aria-modal="true" aria-label="@Title" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <div><h2>@Title</h2>@if (Subtitle is not null) {<p>@Subtitle</p>}</div>
+                <button class="icon-btn" aria-label="Close" @onclick="Close"><Icon Name="x" Size="18" /></button>
+            </div>
+            <div class="modal-body">@ChildContent</div>
+            @if (Footer is not null) {<div class="modal-footer">@Footer</div>}
+        </div>
+    </div>
+}
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string Size { get; set; } = "";
+    [Parameter] public bool CloseOnBackdrop { get; set; } = true;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Task BackdropClick() => CloseOnBackdrop ? Close() : Task.CompletedTask;
+
+    public async Task Close()
+    {
+        IsOpen = false;
+        await IsOpenChanged.InvokeAsync(false);
+        await OnClose.InvokeAsync();
+    }
+}

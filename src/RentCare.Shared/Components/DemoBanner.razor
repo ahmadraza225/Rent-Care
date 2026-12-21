@@ -1,0 +1,5 @@
+@inject RentCare.Shared.Services.UiEnvironment Env
+@if (Env.IsDemo)
+{
+    <div class="demo-banner" role="note"><Icon Name="info" Size="14" /><span><strong>Demo environment.</strong> Fictional demo data held in memory — not connected to Supabase. Changes reset on restart.</span></div>
+}

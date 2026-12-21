@@ -1,0 +1,14 @@
+@* Router for the mobile app (used by RentCare.Mobile and RentCare.Mobile.Preview). *@
+<Router AppAssembly="@typeof(MobileRoutes).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MobileLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="@typeof(MobileLayout)">
+            <MAppBar Title="Not found" BackHref="/" />
+            <EmptyState Icon="search" Title="Screen not found"><a class="btn" href="/">Go home</a></EmptyState>
+        </LayoutView>
+    </NotFound>
+</Router>
+<ToastHost />

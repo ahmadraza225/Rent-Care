@@ -1,0 +1,22 @@
+# RentCare.Api — ASP.NET Core 10
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Directory.Build.props Directory.Packages.props ./
+COPY src/RentCare.Domain/RentCare.Domain.csproj src/RentCare.Domain/
+COPY src/RentCare.Application/RentCare.Application.csproj src/RentCare.Application/
+COPY src/RentCare.Infrastructure/RentCare.Infrastructure.csproj src/RentCare.Infrastructure/
+COPY src/RentCare.Infrastructure.Server/RentCare.Infrastructure.Server.csproj src/RentCare.Infrastructure.Server/
+COPY src/RentCare.Api/RentCare.Api.csproj src/RentCare.Api/
+RUN dotnet restore src/RentCare.Api/RentCare.Api.csproj
+COPY src/ src/
+RUN dotnet publish src/RentCare.Api/RentCare.Api.csproj -c Release -o /app --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+ENV ASPNETCORE_URLS=http://+:8080 \
+    ASPNETCORE_ENVIRONMENT=Production
+EXPOSE 8080
+COPY --from=build /app .
+USER $APP_UID
+HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://localhost:8080/health || exit 1
+ENTRYPOINT ["dotnet", "RentCare.Api.dll"]

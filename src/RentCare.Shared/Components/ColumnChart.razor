@@ -1,0 +1,17 @@
+@using System.Globalization
+@using RentCare.Application.Contracts
+@{ var max = Math.Max(1, Points.Count == 0 ? 1 : Points.Max(p => p.Value)); }
+<div class="columns" role="list" aria-label="@AriaLabel">
+    @foreach (var p in Points)
+    {
+        <div class="col" role="listitem" title="@p.Label: @p.Value">
+            <span class="cv">@p.Value</span>
+            <span class="bar" style="height:@((p.Value / max * 80).ToString("0.#", CultureInfo.InvariantCulture))%"></span>
+            <span class="cl">@p.Label</span>
+        </div>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ChartPoint> Points { get; set; } = [];
+    [Parameter] public string AriaLabel { get; set; } = "Column chart";
+}

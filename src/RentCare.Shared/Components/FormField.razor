@@ -1,0 +1,13 @@
+<div class="field @Class">
+    @if (Label is not null) {<label class="field-label" for="@For">@Label@if (Required) {<span class="req">*</span>}</label>}
+    @ChildContent
+    @if (Hint is not null) {<span class="field-hint">@Hint</span>}
+</div>
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? For { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

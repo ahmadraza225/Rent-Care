@@ -1,0 +1,138 @@
+@page "/workers/{Id:guid}"
+@inject IWorkerService Workers
+@inject IMaintenanceRequestService Requests
+@inject ToastService Toasts
+
+<PageTitle>@(worker?.FullName ?? "Worker") · RentCare</PageTitle>
+@if (error is not null && worker is null) { <ErrorState Message="@error" OnRetry="LoadAsync" /> }
+else if (worker is null) { <LoadingState Message="Loading worker…" /> }
+else
+{
+    <PageHeader Title="@worker.FullName" Subtitle="@(worker.CompanyName ?? "In-house maintenance")">
+        <Breadcrumbs><a href="workers">Workers</a><Icon Name="chevron-right" Size="12" /><span>@worker.FullName</span></Breadcrumbs>
+        <Actions>
+            <select class="select" style="width:auto" value="@worker.Availability" @onchange="SetAvailability" aria-label="Availability">
+                @foreach (var a in Enum.GetValues<WorkerAvailability>()) {<option value="@a">@Display.Label(a)</option>}
+            </select>
+            <button class="btn" @onclick="() => editOpen = true"><Icon Name="edit" Size="16" />Edit</button>
+            <button class="btn btn-primary" @onclick="OpenAssign"><Icon Name="plus" Size="16" />Assign a job</button>
+        </Actions>
+    </PageHeader>
+    <div class="grid grid-kpi mb-16">
+        <KpiCard Label="Active jobs" Value="@worker.ActiveJobs.ToString()" Icon="wrench" Tone="accent" Hint="@($"Capacity {worker.MaxConcurrentJobs}")" />
+        <KpiCard Label="Completed" Value="@worker.CompletedJobs.ToString()" Icon="check-circle" Tone="green" Hint="All time" />
+        <KpiCard Label="Rating" Value="@worker.Rating.ToString("0.0")" Icon="star" Hint="Average from managers" />
+        <KpiCard Label="Hourly rate" Value="@(worker.HourlyRate is { } r ? $"£{r:0}" : "—")" Icon="clock" Hint="Contracted rate" />
+    </div>
+    <div class="grid grid-main-side">
+        <div class="stack">
+            <Card Title="Current jobs" Flush="true">
+                @{ var active = jobs?.Where(j => j.IsActive || j.Status == WorkOrderStatus.Completed).ToList(); }
+                @if (active is null) { <LoadingState Rows="3" Variant="rows" /> }
+                else if (active.Count == 0) { <EmptyState Icon="wrench" Title="No active jobs" Message="Assign a job to this worker." /> }
+                else { <JobTable Jobs="active" /> }
+            </Card>
+            <Card Title="Previous work" Flush="true">
+                @{ var closed = jobs?.Where(j => j.Status is WorkOrderStatus.Closed or WorkOrderStatus.Declined or WorkOrderStatus.Cancelled).ToList(); }
+                @if (closed is null) { <LoadingState Rows="3" Variant="rows" /> }
+                else if (closed.Count == 0) { <EmptyState Icon="history" Title="No previous work yet" /> }
+                else { <JobTable Jobs="closed" /> }
+            </Card>
+        </div>
+        <Card Title="Profile">
+            <Person Name="@worker.FullName" Sub="@(worker.CompanyName ?? "In-house")" Size="lg" />
+            <dl class="dl mt-16" style="grid-template-columns:100px 1fr">
+                <dt>Email</dt><dd>@worker.Email</dd>
+                <dt>Phone</dt><dd>@worker.Phone</dd>
+                <dt>Status</dt><dd><Badge Tone="@Tones.For(worker.Availability)" Dot="true">@Display.Label(worker.Availability)</Badge></dd>
+                <dt>Workload</dt><dd><Meter Value="worker.Utilisation" /><span class="xs subtle">@worker.ActiveJobs of @worker.MaxConcurrentJobs</span></dd>
+                <dt>Skills</dt><dd><div class="tag-list">@foreach (var s in worker.Specialisations) {<Badge Tone="blue">@Display.Label(s)</Badge>}</div></dd>
+            </dl>
+        </Card>
+    </div>
+    <WorkerFormDialog @bind-IsOpen="editOpen" Existing="worker" OnSaved="Saved" />
+    <Modal @bind-IsOpen="assignOpen" Title="@($"Assign a job to {worker.FullName}")" Subtitle="Unassigned requests matching this worker's skills are listed first." Size="lg">
+        <ChildContent>
+            @if (unassigned is null) { <LoadingState Rows="4" Variant="rows" /> }
+            else if (unassigned.Count == 0) { <EmptyState Icon="check-circle" Title="No unassigned requests" Message="Everything in the queue already has a worker." /> }
+            else
+            {
+                <div class="card list" style="max-height:360px;overflow-y:auto">
+                    @foreach (var r in unassigned)
+                    {
+                        <label class="list-item" style="cursor:pointer;align-items:center;@(pick == r.Id ? "background:var(--rc-accent-soft)" : "")">
+                            <input type="radio" name="pick" checked="@(pick == r.Id)" @onchange="() => pick = r.Id" style="accent-color:var(--rc-accent)" />
+                            <div class="grow"><div class="li-title small">@r.Title</div><div class="li-sub"><span class="mono">@r.ReferenceNumber</span> · @Display.Label(r.Category) · @r.PropertyName @r.UnitNumber</div></div>
+                            <PriorityBadge Priority="r.Priority" />
+                            @if (worker.Specialisations.Contains(r.Category)) {<Badge Tone="blue">Skill match</Badge>}
+                        </label>
+                    }
+                </div>
+                <div class="form-grid mt-16">
+                    <FormField Label="Visit date"><input type="date" class="input" @bind="date" min="@DateTime.Today.ToString("yyyy-MM-dd")" /></FormField>
+                    <FormField Label="Time"><input type="time" class="input" @bind="time" step="900" /></FormField>
+                </div>
+            }
+        </ChildContent>
+        <Footer>
+            <button class="btn" @onclick="() => assignOpen = false">Cancel</button>
+            <button class="btn btn-primary" disabled="@(pick is null || busy)" @onclick="AssignAsync">@if (busy) {<span class="spinner"></span>}Assign job</button>
+        </Footer>
+    </Modal>
+}
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private WorkerDto? worker;
+    private IReadOnlyList<WorkOrderDto>? jobs;
+    private List<MaintenanceRequestSummaryDto>? unassigned;
+    private string? error;
+    private bool editOpen, assignOpen, busy;
+    private Guid? pick;
+    private DateTime? date = DateTime.Today.AddDays(1);
+    private TimeOnly? time = new(10, 0);
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try { worker = await Workers.GetByIdAsync(Id); jobs = await Workers.GetJobsAsync(Id); }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+    }
+
+    private async Task SetAvailability(ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<WorkerAvailability>(e.Value?.ToString(), out var a)) return;
+        try { await Workers.SetAvailabilityAsync(Id, a); Toasts.Success($"Availability set to {Display.Label(a)}"); await LoadAsync(); }
+        catch (Exception ex) { Toasts.Error(ex); }
+    }
+
+    private async Task OpenAssign()
+    {
+        assignOpen = true; unassigned = null; pick = null;
+        try
+        {
+            var all = await Requests.QueryAsync(new MaintenanceQuery { OpenOnly = true, PageSize = 200, SortBy = "priority" });
+            unassigned = all.Items.Where(r => r.Status is RequestStatus.Submitted or RequestStatus.UnderReview or RequestStatus.Reopened)
+                .OrderByDescending(r => worker!.Specialisations.Contains(r.Category)).ThenByDescending(r => r.Priority).ToList();
+        }
+        catch (Exception ex) { Toasts.Error(ex); unassigned = []; }
+    }
+
+    private async Task AssignAsync()
+    {
+        busy = true;
+        try
+        {
+            var when = date is { } d && time is { } t ? new DateTimeOffset(d.Date + t.ToTimeSpan()) : (DateTimeOffset?)null;
+            var r = await Requests.AssignAsync(pick!.Value, new AssignWorkerRequest { WorkerId = Id, ScheduledFor = when, EstimatedHours = 1.5m });
+            Toasts.Success($"{r.Summary.ReferenceNumber} assigned to {worker!.FullName}");
+            assignOpen = false;
+            await LoadAsync();
+        }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Saved(WorkerDto w) { Toasts.Success("Worker updated", w.FullName); await LoadAsync(); }
+}

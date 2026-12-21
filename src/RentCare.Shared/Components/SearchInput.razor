@@ -1,0 +1,26 @@
+@implements IDisposable
+<div class="input-icon @Class">
+    <Icon Name="search" Size="16" />
+    <input class="input" type="search" placeholder="@Placeholder" value="@Value" @oninput="OnInput" aria-label="@Placeholder" />
+</div>
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Search";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public int DebounceMs { get; set; } = 250;
+    private CancellationTokenSource? cts;
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        cts?.Cancel();
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        var text = e.Value?.ToString();
+        try { await Task.Delay(DebounceMs, token); } catch (TaskCanceledException) { return; }
+        Value = text;
+        await ValueChanged.InvokeAsync(text);
+    }
+
+    public void Dispose() => cts?.Cancel();
+}

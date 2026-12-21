@@ -1,0 +1,59 @@
+@inject IAIService AI
+@* Chat UI for the RAG assistant. Answers cite approved documents; the mode line states honestly how answers are produced. *@
+<div class="stack">
+    <div class="alert alert-info"><Icon Name="sparkles" Size="16" /><span><strong>@AI.Mode.</strong> Answers come only from documents your manager has approved as knowledge sources. Always report urgent problems as a maintenance request.</span></div>
+    <div class="chat" aria-live="polite">
+        @if (messages.Count == 0)
+        {
+            <div class="stack-sm">
+                <span class="small muted">Try asking:</span>
+                <div class="chip-select">@foreach (var s in Suggestions) {<button type="button" class="chip" @onclick="() => AskAsync(s)">@s</button>}</div>
+            </div>
+        }
+        @foreach (var m in messages)
+        {
+            <div class="msg @(m.User ? "user" : "")">
+                @if (!m.User) {<span class="avatar sm" style="background:var(--rc-accent-soft);color:var(--rc-accent)"><Icon Name="sparkles" Size="13" /></span>}
+                <div style="min-width:0">
+                    <div class="bubble">@m.Text</div>
+                    @if (m.Answer is { Sources.Count: > 0 } a)
+                    {
+                        <div class="sources">@foreach (var s in a.Sources) {<div class="source"><strong>@s.Title</strong> — @s.Snippet</div>}</div>
+                    }
+                    @if (m.Answer is { FollowUps.Count: > 0 } f && m == messages[^1])
+                    {
+                        <div class="chip-select mt-8">@foreach (var q in f.FollowUps) {<button type="button" class="chip" @onclick="() => AskAsync(q)">@q</button>}</div>
+                    }
+                </div>
+            </div>
+        }
+        @if (thinking) {<div class="msg"><span class="avatar sm" style="background:var(--rc-accent-soft);color:var(--rc-accent)"><Icon Name="sparkles" Size="13" /></span><div class="bubble"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span> Searching approved documents…</div></div>}
+    </div>
+    <form class="composer" @onsubmit="() => AskAsync(input)">
+        <input class="input" placeholder="Ask about repairs, policies or procedures…" @bind="input" @bind:event="oninput" maxlength="1000" aria-label="Question" disabled="@thinking" />
+        <button class="btn btn-primary" type="submit" disabled="@(thinking || string.IsNullOrWhiteSpace(input) || input.Trim().Length < 2)" aria-label="Send"><Icon Name="send" Size="16" /></button>
+    </form>
+</div>
+@code {
+    [Parameter] public IReadOnlyList<string> Suggestions { get; set; } = ["What counts as an emergency repair?", "My radiator is cold, what should I do?", "What are the response times?", "How do I prepare for pest control?"];
+    private readonly List<(bool User, string Text, AiAnswerDto? Answer)> messages = new();
+    private string input = "";
+    private bool thinking;
+
+    private async Task AskAsync(string question)
+    {
+        if (string.IsNullOrWhiteSpace(question) || question.Trim().Length < 2 || thinking) return;
+        question = question.Trim();
+        messages.Add((true, question, null));
+        input = "";
+        thinking = true;
+        try
+        {
+            var history = messages.SkipLast(1).TakeLast(6).Select(m => new AiChatMessage(m.User ? "user" : "assistant", m.Text)).ToList();
+            var answer = await AI.AskAsync(new AiChatRequest { Question = question, History = history });
+            messages.Add((false, answer.Answer, answer));
+        }
+        catch (Exception ex) { messages.Add((false, "Sorry — " + ErrorText.From(ex), null)); }
+        finally { thinking = false; }
+    }
+}

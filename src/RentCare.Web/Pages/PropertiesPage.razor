@@ -1,0 +1,59 @@
+@page "/properties"
+@inject IPropertyService Properties
+@inject NavigationManager Nav
+@inject ToastService Toasts
+
+<PageTitle>Properties · RentCare</PageTitle>
+<PageHeader Title="Properties" Subtitle="Your portfolio of buildings and their occupancy.">
+    <Actions><button class="btn btn-primary" @onclick="() => formOpen = true"><Icon Name="plus" Size="16" />Add property</button></Actions>
+</PageHeader>
+
+<div class="card">
+    <div class="filter-bar">
+        <SearchInput Value="@search" ValueChanged="SetSearch" Placeholder="Search by name, code or city" />
+        <span class="filter-summary">@(loader?.Value?.Count ?? 0) properties</span>
+    </div>
+    <Loadable T="IReadOnlyList<PropertyDto>" @ref="loader" Load="ct => Properties.GetAllAsync(search, ct)" IsEmpty="l => l.Count == 0">
+        <Empty><EmptyState Icon="building" Title="No properties found" Message="Add your first property or change the search." /></Empty>
+        <ChildContent>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th>Property</th><th>Type</th><th class="num">Units</th><th style="width:200px">Occupancy</th><th class="num">Open requests</th><th>Manager</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var p in context)
+                        {
+                            <tr class="clickable" @onclick='() => Nav.NavigateTo($"properties/{p.Id}")'>
+                                <td><div class="row"><span class="li-icon"><Icon Name="building" Size="16" /></span><div><div class="cell-title">@p.Name <span class="badge outline mono" style="height:18px;font-size:11px">@p.Code</span></div><div class="cell-sub">@p.FullAddress</div></div></div></td>
+                                <td>@Display.Label(p.Type)</td>
+                                <td class="num">@p.TotalUnits</td>
+                                <td><div class="row"><div class="grow"><Meter Value="p.OccupancyRate" /></div><span class="small nowrap">@((p.OccupancyRate * 100).ToString("0"))% · @p.VacantUnits vacant</span></div></td>
+                                <td class="num">@if (p.OpenRequests > 0) {<a href="@($"maintenance?propertyId={p.Id}&open=true")" @onclick:stopPropagation="true">@p.OpenRequests</a>} else {<span class="subtle">0</span>}</td>
+                                <td class="small">@p.ManagerName</td>
+                                <td class="actions-cell"><button class="btn btn-sm btn-ghost" @onclick:stopPropagation="true" @onclick="() => Edit(p)"><Icon Name="edit" Size="14" />Edit</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </ChildContent>
+    </Loadable>
+</div>
+
+<PropertyFormDialog @bind-IsOpen="formOpen" Existing="editing" OnSaved="Saved" />
+
+@code {
+    private Loadable<IReadOnlyList<PropertyDto>>? loader;
+    private string? search;
+    private bool formOpen;
+    private PropertyDto? editing;
+
+    private async Task SetSearch(string? s) { search = s; if (loader is not null) await loader.Reload(); }
+    private void Edit(PropertyDto p) { editing = p; formOpen = true; }
+
+    private async Task Saved(PropertyDto p)
+    {
+        Toasts.Success(editing is null ? "Property created" : "Property updated", p.Name);
+        editing = null;
+        if (loader is not null) await loader.Reload();
+    }
+}

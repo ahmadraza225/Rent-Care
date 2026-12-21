@@ -1,0 +1,55 @@
+@* Confirmation dialog. With RequireReason the user must type a reason (min 5 chars), passed to OnConfirm. *@
+<Modal IsOpen="IsOpen" IsOpenChanged="IsOpenChanged" Title="@Title" Size="sm" OnClose="OnCancel">
+    <ChildContent>
+        <p class="muted">@Message</p>
+        @if (RequireReason)
+        {
+            <div class="field mt-12">
+                <label class="field-label" for="confirm-reason">@ReasonLabel<span class="req">*</span></label>
+                <textarea id="confirm-reason" class="textarea @(showError ? "invalid" : "")" rows="3" @bind="reason" @bind:event="oninput" placeholder="@ReasonPlaceholder"></textarea>
+                @if (showError) {<span class="validation-message">Please give a reason (at least 5 characters).</span>}
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="Cancel" disabled="@busy">Cancel</button>
+        <button class="btn @(Danger ? "btn-danger-solid" : "btn-primary")" @onclick="Confirm" disabled="@busy">
+            @if (busy) {<span class="spinner"></span>}@ConfirmText
+        </button>
+    </Footer>
+</Modal>
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "Are you sure?";
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public string ConfirmText { get; set; } = "Confirm";
+    [Parameter] public bool Danger { get; set; }
+    [Parameter] public bool RequireReason { get; set; }
+    [Parameter] public string ReasonLabel { get; set; } = "Reason";
+    [Parameter] public string ReasonPlaceholder { get; set; } = "";
+    [Parameter] public EventCallback<string> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private string reason = "";
+    private bool showError, busy;
+
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen) { reason = ""; showError = false; busy = false; }
+    }
+
+    private async Task Confirm()
+    {
+        if (RequireReason && reason.Trim().Length < 5) { showError = true; return; }
+        busy = true;
+        try { await OnConfirm.InvokeAsync(reason.Trim()); }
+        finally { busy = false; }
+    }
+
+    private async Task Cancel()
+    {
+        await IsOpenChanged.InvokeAsync(false);
+        await OnCancel.InvokeAsync();
+    }
+}

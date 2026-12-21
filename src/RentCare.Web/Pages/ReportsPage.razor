@@ -1,0 +1,73 @@
+@page "/reports"
+@inject IDashboardService Dashboard
+@inject IPropertyService Properties
+
+<PageTitle>Reports · RentCare</PageTitle>
+<PageHeader Title="Reports & analytics" Subtitle="Maintenance performance across the portfolio.">
+    <Actions>
+        <input type="date" class="input" style="width:auto;height:36px" @bind="from" @bind:after="LoadAsync" aria-label="From" />
+        <input type="date" class="input" style="width:auto;height:36px" @bind="to" @bind:after="LoadAsync" aria-label="To" />
+        <select class="select" style="width:auto;height:36px" @bind="propertyId" @bind:after="LoadAsync" aria-label="Property"><option value="">All properties</option>@foreach (var p in properties) {<option value="@p.Id">@p.Name</option>}</select>
+        @if (report is not null) {<a class="btn" href="@Csv" download="rentcare-report.csv"><Icon Name="download" Size="16" />Export</a>}
+    </Actions>
+</PageHeader>
+@if (error is not null) { <ErrorState Message="@error" OnRetry="LoadAsync" /> }
+else if (report is null) { <LoadingState Variant="cards" Rows="4" /> }
+else
+{
+    <div class="stack">
+        <div class="grid grid-kpi">
+            <KpiCard Label="Requests created" Value="@report.RequestsCreated.ToString()" Icon="clipboard" Tone="accent" Hint="@($"{report.From:d MMM} – {report.To:d MMM yyyy}")" />
+            <KpiCard Label="Resolved" Value="@report.RequestsResolved.ToString()" Icon="check-circle" Tone="green" Hint="@($"Avg. {(report.AvgResolutionHours < 48 ? $"{report.AvgResolutionHours:0} h" : $"{report.AvgResolutionHours / 24:0.#} days")} to resolve")" />
+            <KpiCard Label="Response within target" Value="@($"{report.SlaCompliance:P0}")" Icon="clock" Tone="@(report.SlaCompliance >= .9 ? "green" : "amber")" Hint="Assigned within the priority SLA" />
+            <KpiCard Label="Reopen rate" Value="@($"{report.ReopenRate:P1}")" Icon="rotate" Tone="@(report.ReopenRate > .1 ? "red" : "")" Hint="Requests reopened after completion" />
+        </div>
+        <div class="grid grid-2">
+            <Card Title="Requests per month"><ColumnChart Points="report.RequestsPerMonth" AriaLabel="Requests per month" /></Card>
+            <Card Title="By priority"><DonutChart Points="report.ByPriority" UseKeyColors="true" CenterLabel="requests" AriaLabel="Requests by priority" /></Card>
+            <Card Title="By category"><BarChart Points="report.ByCategory" /></Card>
+            <Card Title="By property"><BarChart Points="report.ByProperty" Color="#881144" /></Card>
+        </div>
+        <Card Title="Worker performance" Flush="true">
+            <table class="table">
+                <thead><tr><th>Worker</th><th class="num">Jobs completed</th><th class="num">Avg. hours / job</th><th class="num">Reopened</th><th class="num">Rating</th></tr></thead>
+                <tbody>@foreach (var w in report.WorkerPerformance) {<tr><td><Person Name="@w.WorkerName" /></td><td class="num">@w.Completed</td><td class="num">@(w.Completed == 0 ? "—" : w.AvgHours.ToString("0.0"))</td><td class="num">@w.Reopened</td><td class="num">★ @w.Rating.ToString("0.0")</td></tr>}</tbody>
+            </table>
+        </Card>
+        <p class="xs subtle">Figures are calculated from the demo dataset. With Supabase connected the same report is computed from the database (see API_CONTRACTS.md → GET /api/reports).</p>
+    </div>
+}
+@code {
+    private DateOnly from = DateOnly.FromDateTime(DateTime.Today.AddMonths(-5)).AddDays(1 - DateTime.Today.Day);
+    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+    private string? propertyId, error;
+    private ReportDto? report;
+    private IReadOnlyList<PropertyDto> properties = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { properties = await Properties.GetAllAsync(); } catch { }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null; report = null;
+        try { report = await Dashboard.GetReportAsync(from, to, Guid.TryParse(propertyId, out var g) ? g : null); }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+    }
+
+    private string Csv
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder("Section,Label,Value\n");
+            foreach (var p in report!.RequestsPerMonth) sb.Append($"Per month,{p.Label},{p.Value}\n");
+            foreach (var p in report.ByCategory) sb.Append($"Category,{p.Label},{p.Value}\n");
+            foreach (var p in report.ByPriority) sb.Append($"Priority,{p.Label},{p.Value}\n");
+            foreach (var p in report.ByProperty) sb.Append($"Property,\"{p.Label}\",{p.Value}\n");
+            foreach (var w in report.WorkerPerformance) sb.Append($"Worker completed,\"{w.WorkerName}\",{w.Completed}\n");
+            return "data:text/csv;charset=utf-8," + Uri.EscapeDataString(sb.ToString());
+        }
+    }
+}

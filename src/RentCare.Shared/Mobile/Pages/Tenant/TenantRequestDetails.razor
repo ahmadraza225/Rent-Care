@@ -1,0 +1,139 @@
+@page "/tenant/requests/{Id:guid}"
+@implements IDisposable
+@inject IMaintenanceRequestService Requests
+@inject IRealtimeClient Realtime
+@inject ToastService Toasts
+
+<PageTitle>@(detail?.Summary.ReferenceNumber ?? "Request") · RentCare</PageTitle>
+<MAppBar Title="@(detail?.Summary.ReferenceNumber ?? "Request")" BackHref="tenant/requests" />
+<div class="m-content">
+    @if (error is not null && detail is null) { <ErrorState Message="@error" OnRetry="LoadAsync" /> }
+    else if (detail is null) { <LoadingState /> }
+    else
+    {
+        var r = detail.Summary;
+        <div class="m-detail-head">
+            <div class="row-between"><StatusBadge Status="r.Status" /><PriorityBadge Priority="r.Priority" /></div>
+            <div class="title">@r.Title</div>
+            <div class="small muted row" style="gap:6px"><Icon Name="@Icon.ForCategory(r.Category)" Size="14" />@Display.Label(r.Category) · reported @r.CreatedAt.LocalDateTime.ToString("d MMM, HH:mm")</div>
+        </div>
+
+        <a class="m-card m-card-body" href="@($"tenant/requests/{Id}/timeline")" style="display:block;color:inherit;text-decoration:none">
+            <div class="row-between"><span class="strong">Repair progress</span><span class="small" style="color:var(--rc-accent)">Full timeline <Icon Name="chevron-right" Size="14" /></span></div>
+            <p class="small muted mt-4">@Display.TenantExplanation(r.Status)</p>
+            <div class="meter mt-8"><span style="width:@ProgressPercent(r.Status)%"></span></div>
+        </a>
+
+        @if (detail.WorkOrder is { } wo && r.Status is not RequestStatus.Reopened)
+        {
+            <div class="m-section-title"><span>Your technician</span></div>
+            <div class="m-card">
+                <div class="m-row"><Avatar Name="@wo.WorkerName" /><div class="grow"><div class="m-title">@wo.WorkerName</div><div class="m-sub">@Display.Label(wo.Status)</div></div></div>
+                <div class="m-row"><span class="li-icon"><Icon Name="calendar" Size="16" /></span><div class="grow"><div class="m-title">@(wo.ScheduledFor is { } s ? s.LocalDateTime.ToString("dddd d MMMM, HH:mm") : "Visit time to be confirmed")</div><div class="m-sub">Planned visit</div></div></div>
+                @if (wo.CompletionSummary is not null) {<div class="m-row"><span class="li-icon tone-green"><Icon Name="check" Size="16" /></span><div class="grow"><div class="m-sub">Work carried out</div><div class="small">@wo.CompletionSummary</div></div></div>}
+            </div>
+        }
+
+        <div class="m-section-title"><span>Details</span></div>
+        <div class="m-card m-card-body"><p style="white-space:pre-wrap">@detail.Description</p></div>
+        <div class="m-card m-kv">
+            <div><span class="k">Location</span><span class="v">@r.PropertyName · @r.UnitNumber</span></div>
+            <div><span class="k">Preferred visit</span><span class="v">@(detail.PreferredVisitDate?.ToString("ddd d MMM") ?? "Any")</span></div>
+            <div><span class="k">Access</span><span class="v">@(detail.AccessInstructions ?? "—")</span></div>
+            <div><span class="k">Entry without you</span><span class="v">@(detail.PermissionToEnter ? "Allowed" : "Not allowed")</span></div>
+        </div>
+
+        <div class="m-section-title"><span>Photos</span></div>
+        <div class="m-card m-card-body stack-sm">
+            <PhotoGrid Photos="detail.Attachments.ToList()" ShowKind="true" EmptyText="No photos yet." MinSize="96" />
+            @if (r.IsOpen)
+            {
+                @if (newPhotos.Count > 0 || addingPhotos)
+                {
+                    <PhotoPicker @bind-Files="newPhotos" Label="Add more photos" />
+                    <button class="btn btn-sm btn-primary" disabled="@(newPhotos.Count == 0 || busy)" @onclick="UploadPhotos">Upload @newPhotos.Count photo(s)</button>
+                }
+                else {<button class="btn btn-sm" style="align-self:flex-start" @onclick="() => addingPhotos = true"><Icon Name="camera" Size="15" />Add photos</button>}
+            }
+        </div>
+
+        <div class="m-section-title"><span>Messages</span></div>
+        <div class="m-card m-card-body stack">
+            @if (detail.Notes.Count == 0) {<p class="small subtle">No messages yet. Add a comment if anything changes.</p>}
+            @foreach (var n in detail.Notes)
+            {
+                <div class="row" style="align-items:flex-start"><Avatar Name="@n.AuthorName" Size="sm" /><div class="grow"><div class="small"><span class="strong">@n.AuthorName</span> <span class="subtle">· @Display.Relative(n.CreatedAt)</span></div><div class="small">@n.Body</div></div></div>
+            }
+            <EditForm Model="comment" OnValidSubmit="AddComment" FormName="m-comment">
+                <DataAnnotationsValidator />
+                <div class="composer"><InputText class="input" @bind-Value="comment.Body" placeholder="Write a message to your manager" /><button class="btn btn-primary" type="submit" disabled="@busy" aria-label="Send"><Icon Name="send" Size="16" /></button></div>
+                <ValidationMessage For="() => comment.Body" />
+            </EditForm>
+        </div>
+
+        @if (r.Status is RequestStatus.Submitted or RequestStatus.UnderReview)
+        {
+            <button class="btn btn-danger btn-block" @onclick="() => cancelOpen = true"><Icon Name="x-circle" Size="16" />Withdraw request</button>
+        }
+        <ConfirmDialog @bind-IsOpen="cancelOpen" Title="Withdraw this request?" Message="Your manager will be told you no longer need this repair." ConfirmText="Withdraw" Danger="true" OnConfirm="CancelAsync" />
+    }
+</div>
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private MaintenanceRequestDetailDto? detail;
+    private string? error;
+    private bool busy, cancelOpen, addingPhotos;
+    private List<UploadFile> newPhotos = new();
+    private readonly AddNoteRequest comment = new() { IsInternal = false };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Realtime.EventReceived -= OnRealtime;
+        Realtime.EventReceived += OnRealtime;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try { detail = await Requests.GetByIdAsync(Id); }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+    }
+
+    private void OnRealtime(RealtimeEvent e)
+    {
+        if (e is WorkOrderStatusChangedEvent s && s.RequestId == Id || e is NotificationCreatedEvent n && n.Notification.MaintenanceRequestId == Id)
+            InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+    }
+
+    public static int ProgressPercent(RequestStatus s) => s switch
+    {
+        RequestStatus.Submitted => 8, RequestStatus.UnderReview => 22, RequestStatus.Assigned => 38, RequestStatus.Accepted => 52,
+        RequestStatus.InProgress => 70, RequestStatus.Completed => 88, RequestStatus.Approved => 100, RequestStatus.Reopened => 30, _ => 0
+    };
+
+    private async Task AddComment()
+    {
+        busy = true;
+        try { detail = await Requests.AddNoteAsync(Id, comment); comment.Body = ""; Toasts.Success("Message sent"); }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task UploadPhotos()
+    {
+        busy = true;
+        try { detail = await Requests.AddPhotosAsync(Id, newPhotos.ToList()); Toasts.Success($"{newPhotos.Count} photo(s) added"); newPhotos = new(); addingPhotos = false; }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task CancelAsync(string _)
+    {
+        try { detail = await Requests.CancelAsync(Id); Toasts.Success("Request withdrawn"); }
+        catch (Exception ex) { Toasts.Error(ex); }
+        cancelOpen = false;
+    }
+
+    public void Dispose() => Realtime.EventReceived -= OnRealtime;
+}

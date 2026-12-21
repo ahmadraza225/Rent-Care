@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <!-- Razor Class Library: design system, reusable components and the mobile (tenant + worker) screens.
+       Consumed by RentCare.Web, RentCare.Mobile (MAUI) and RentCare.Mobile.Preview. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RentCare.Application\RentCare.Application.csproj" />
+  </ItemGroup>
+</Project>

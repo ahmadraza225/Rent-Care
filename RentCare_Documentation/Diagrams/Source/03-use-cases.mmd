@@ -1,0 +1,23 @@
+flowchart LR
+  T(["Tenant"])
+  MG(["Property manager"])
+  WK(["Maintenance worker"])
+  subgraph RentCare
+    U1["Register / sign in"]
+    U2["Report maintenance issue + photos"]
+    U3["Track repair timeline"]
+    U4["Read announcements & documents"]
+    U5["Ask AI assistant"]
+    U6["Manage properties, units, tenants"]
+    U7["Review & prioritise requests"]
+    U8["Assign & schedule workers"]
+    U9["Approve or reopen work"]
+    U10["Publish announcements"]
+    U11["View reports"]
+    U12["Accept / decline jobs"]
+    U13["Update progress, notes, photos"]
+    U14["Complete job"]
+  end
+  T --- U1 & U2 & U3 & U4 & U5
+  MG --- U1 & U6 & U7 & U8 & U9 & U10 & U11 & U5
+  WK --- U1 & U12 & U13 & U14 & U5

@@ -1,0 +1,30 @@
+@page "/notifications"
+@implements IDisposable
+@inject INotificationService Notifications
+@inject NavigationManager Nav
+
+<PageTitle>Notifications · RentCare</PageTitle>
+<PageHeader Title="Notifications" Subtitle="Updates about requests, assignments and approvals.">
+    <Actions><button class="btn" @onclick="MarkAll"><Icon Name="check" Size="16" />Mark all as read</button></Actions>
+</PageHeader>
+<div class="mb-16"><Segmented TValue="bool" Options='[("All", false, null), ("Unread", true, null)]' Value="unreadOnly" ValueChanged="SetFilter" /></div>
+<div class="card">
+    <Loadable T="IReadOnlyList<NotificationDto>" @ref="loader" Load="ct => Notifications.GetMineAsync(unreadOnly, ct)">
+        <NotificationList Items="context" OnSelect="Select" />
+    </Loadable>
+</div>
+@code {
+    private Loadable<IReadOnlyList<NotificationDto>>? loader;
+    private bool unreadOnly;
+    protected override void OnInitialized() => Notifications.NotificationsChanged += Changed;
+    private void Changed() => InvokeAsync(async () => { if (loader is not null) await loader.Reload(); });
+    private async Task SetFilter(bool v) { unreadOnly = v; if (loader is not null) await loader.Reload(); }
+    private Task MarkAll() => Notifications.MarkAllReadAsync();
+    private async Task Select(NotificationDto n)
+    {
+        await Notifications.MarkReadAsync(n.Id);
+        if (n.MaintenanceRequestId is { } id) Nav.NavigateTo($"maintenance/{id}");
+        else if (n.Type == NotificationType.Announcement) Nav.NavigateTo("announcements");
+    }
+    public void Dispose() => Notifications.NotificationsChanged -= Changed;
+}

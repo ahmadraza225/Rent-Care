@@ -1,0 +1,37 @@
+@page "/work-orders"
+@inject IWorkOrderService WorkOrders
+
+<PageTitle>Work orders · RentCare</PageTitle>
+<PageHeader Title="Work orders" Subtitle="Jobs issued to maintenance workers and their progress." >
+    <Actions><a class="btn" href="schedule"><Icon Name="calendar" Size="16" />Open schedule</a></Actions>
+</PageHeader>
+<div class="mb-16"><Segmented TValue="string" Options="Options" Value="filter" ValueChanged="v => filter = v" /></div>
+<div class="card">
+    <Loadable T="IReadOnlyList<WorkOrderDto>" Load="ct => WorkOrders.GetAllAsync(null, ct)" IsEmpty="l => l.Count == 0" OnLoaded="l => all = l">
+        <Empty><EmptyState Icon="wrench" Title="No work orders yet" Message="Work orders are created when you assign a worker to a request." /></Empty>
+        <ChildContent>
+            @{ var shown = Filter(context).ToList(); }
+            @if (shown.Count == 0) { <EmptyState Icon="wrench" Title="No work orders in this view" /> }
+            else { <JobTable Jobs="shown" ShowWorker="true" /> }
+        </ChildContent>
+    </Loadable>
+</div>
+@code {
+    private string filter = "active";
+    private IReadOnlyList<WorkOrderDto> all = [];
+    private IReadOnlyList<(string, string, int?)> Options =>
+    [
+        ("Active", "active", all.Count(w => w.IsActive)), ("Awaiting acceptance", "pending", all.Count(w => w.Status == WorkOrderStatus.Pending)),
+        ("In progress", "progress", all.Count(w => w.Status == WorkOrderStatus.InProgress)), ("Completed", "completed", all.Count(w => w.Status == WorkOrderStatus.Completed)),
+        ("Closed", "closed", all.Count(w => w.Status == WorkOrderStatus.Closed)), ("All", "all", all.Count)
+    ];
+    private IEnumerable<WorkOrderDto> Filter(IEnumerable<WorkOrderDto> l) => filter switch
+    {
+        "active" => l.Where(w => w.IsActive),
+        "pending" => l.Where(w => w.Status == WorkOrderStatus.Pending),
+        "progress" => l.Where(w => w.Status == WorkOrderStatus.InProgress),
+        "completed" => l.Where(w => w.Status == WorkOrderStatus.Completed),
+        "closed" => l.Where(w => w.Status is WorkOrderStatus.Closed or WorkOrderStatus.Declined or WorkOrderStatus.Cancelled),
+        _ => l
+    };
+}

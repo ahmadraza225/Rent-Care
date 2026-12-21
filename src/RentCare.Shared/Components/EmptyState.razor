@@ -1,0 +1,12 @@
+<div class="state">
+    <div class="state-icon"><Icon Name="@Icon" Size="22" /></div>
+    <h3>@Title</h3>
+    @if (Message is not null) {<p>@Message</p>}
+    @ChildContent
+</div>
+@code {
+    [Parameter] public string Icon { get; set; } = "list";
+    [Parameter] public string Title { get; set; } = "Nothing here yet";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

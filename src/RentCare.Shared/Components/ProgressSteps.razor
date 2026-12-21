@@ -1,0 +1,37 @@
+@using RentCare.Domain.Workflow
+@* Horizontal progress across the happy path. Rejected/Reopened are shown as a halted step. *@
+@{
+    var path = MaintenanceWorkflow.HappyPath;
+    var halted = Status is RequestStatus.Rejected or RequestStatus.Reopened;
+    // For halted states, show progress up to the furthest happy-path status that was reached.
+    var reached = halted ? (Reached ?? RequestStatus.UnderReview) : Status;
+    var currentIndex = Array.IndexOf(path, reached);
+}
+<div class="progress-steps @(halted ? "halted" : "")" aria-label="Request progress">
+    @for (var i = 0; i < path.Length; i++)
+    {
+        var s = path[i];
+        var cls = i < currentIndex || (i == currentIndex && Status == RequestStatus.Approved) ? "done" : i == currentIndex ? "current" : "";
+        <div class="step @cls">
+            <span class="node">@if (cls == "done") {<Icon Name="check" Size="12" Stroke="3" />}</span>
+            <span>@(halted && i == currentIndex ? RentCare.Application.Common.Display.Label(Status) : Short(s))</span>
+        </div>
+    }
+</div>
+@code {
+    [Parameter] public RequestStatus Status { get; set; }
+    /// <summary>Furthest happy-path status reached (used when the request is rejected or reopened).</summary>
+    [Parameter] public RequestStatus? Reached { get; set; }
+
+    private static string Short(RequestStatus s) => s switch
+    {
+        RequestStatus.Submitted => "Submitted",
+        RequestStatus.UnderReview => "Review",
+        RequestStatus.Assigned => "Assigned",
+        RequestStatus.Accepted => "Accepted",
+        RequestStatus.InProgress => "In progress",
+        RequestStatus.Completed => "Completed",
+        RequestStatus.Approved => "Approved",
+        _ => s.ToString()
+    };
+}

@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  actor T as Tenant (Mobile)
+  participant UI as CreateRequest.razor
+  participant S as IMaintenanceRequestService
+  participant API as RentCare.Api
+  participant DB as Supabase Postgres
+  participant ST as Supabase Storage
+  participant HUB as SignalR hub
+  actor M as Manager (Web)
+  T->>UI: Fill title, category, priority, photos
+  UI->>UI: DataAnnotations validation
+  UI->>S: CreateAsync(request)
+  S->>API: POST /api/maintenance (JWT)
+  API->>API: Validate + role policy (Tenant)
+  API->>ST: Upload photos (maintenance-photos)
+  API->>DB: INSERT maintenance_requests, attachments, status_history
+  API->>DB: INSERT notifications (managers + tenant)
+  API->>HUB: RequestCreated → role:Manager
+  HUB-->>M: Live toast + counters refresh
+  API-->>S: 201 MaintenanceRequestDetailDto (RC-xxxx)
+  S-->>UI: Detail
+  UI-->>T: Request details with timeline

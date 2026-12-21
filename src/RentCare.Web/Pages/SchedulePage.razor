@@ -1,0 +1,69 @@
+@page "/schedule"
+@inject IWorkOrderService WorkOrders
+@inject IWorkerService Workers
+
+<PageTitle>Schedule · RentCare</PageTitle>
+<PageHeader Title="Worker schedule" Subtitle="Planned visits by worker for the selected week.">
+    <Actions>
+        <button class="btn" @onclick="() => Move(-7)"><Icon Name="chevron-left" Size="16" />Previous</button>
+        <button class="btn" @onclick="Today">This week</button>
+        <button class="btn" @onclick="() => Move(7)">Next<Icon Name="chevron-right" Size="16" /></button>
+    </Actions>
+</PageHeader>
+<div class="card">
+    <div class="card-header"><h2>Week of @weekStart.ToString("d MMMM yyyy")</h2><span class="small subtle">@(items?.Count ?? 0) visits scheduled</span></div>
+    @if (error is not null) { <ErrorState Message="@error" OnRetry="LoadAsync" /> }
+    else if (items is null || workers is null) { <LoadingState Rows="6" Variant="rows" /> }
+    else
+    {
+        <div style="overflow-x:auto">
+            <div class="week">
+                <div class="wh">Worker</div>
+                @for (var d = 0; d < 7; d++)
+                {
+                    var day = weekStart.AddDays(d);
+                    <div class="wh @(day == DateOnly.FromDateTime(DateTime.Today) ? "today" : "")">@day.ToString("ddd d")</div>
+                }
+                @foreach (var w in workers)
+                {
+                    <div class="wn"><Person Name="@w.FullName" Sub="@string.Join(", ", w.Specialisations.Take(2).Select(Display.Label))" /></div>
+                    @for (var d = 0; d < 7; d++)
+                    {
+                        var day = weekStart.AddDays(d);
+                        <div class="wc @(day == DateOnly.FromDateTime(DateTime.Today) ? "today" : "")">
+                            @foreach (var s in items.Where(i => i.WorkerId == w.Id && DateOnly.FromDateTime(i.ScheduledFor.LocalDateTime) == day))
+                            {
+                                <a class="slot p-@s.Priority.ToString().ToLowerInvariant()" href="@($"maintenance/{s.RequestId}")" title="@s.Title">
+                                    <b>@s.ScheduledFor.LocalDateTime.ToString("HH:mm") · @s.ReferenceNumber</b>@s.PropertyName.Split(' ')[0] @s.UnitNumber
+                                </a>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+<p class="xs subtle mt-8">Colour shows priority: red = emergency, amber = high, blue = medium/low. Click a visit to open its request.</p>
+@code {
+    private DateOnly weekStart;
+    private IReadOnlyList<ScheduleItemDto>? items;
+    private IReadOnlyList<WorkerDto>? workers;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() { SetWeek(DateOnly.FromDateTime(DateTime.Today)); await LoadAsync(); }
+    private void SetWeek(DateOnly any) => weekStart = any.AddDays(-(((int)any.DayOfWeek + 6) % 7));
+    private async Task Move(int days) { weekStart = weekStart.AddDays(days); await LoadAsync(); }
+    private async Task Today() { SetWeek(DateOnly.FromDateTime(DateTime.Today)); await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        error = null; items = null;
+        try
+        {
+            workers ??= await Workers.GetAllAsync();
+            items = await WorkOrders.GetScheduleAsync(weekStart, weekStart.AddDays(6));
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+    }
+}

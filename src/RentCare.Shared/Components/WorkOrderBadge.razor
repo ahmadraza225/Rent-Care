@@ -1,0 +1,3 @@
+@using RentCare.Application.Common
+<span class="badge tone-@Tones.For(Status)"><span class="bdot"></span>@Display.Label(Status)</span>
+@code { [Parameter] public WorkOrderStatus Status { get; set; } }

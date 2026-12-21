@@ -1,0 +1,116 @@
+erDiagram
+  USERS ||--o| TENANTS : "has profile"
+  USERS ||--o| WORKERS : "has profile"
+  USERS ||--o{ NOTIFICATIONS : receives
+  USERS ||--o{ AUDIT_LOGS : performs
+  PROPERTIES ||--o{ UNITS : contains
+  PROPERTIES ||--o{ PROPERTY_NOTICES : publishes
+  PROPERTIES ||--o{ DOCUMENTS : stores
+  UNITS ||--o{ TENANCIES : "leased through"
+  TENANTS ||--o{ TENANCIES : holds
+  TENANTS ||--o{ MAINTENANCE_REQUESTS : submits
+  UNITS ||--o{ MAINTENANCE_REQUESTS : "located in"
+  MAINTENANCE_REQUESTS ||--o{ REQUEST_ATTACHMENTS : has
+  MAINTENANCE_REQUESTS ||--o{ REQUEST_STATUS_HISTORY : records
+  MAINTENANCE_REQUESTS ||--o{ REQUEST_NOTES : has
+  MAINTENANCE_REQUESTS ||--o{ WORK_ORDERS : "fulfilled by"
+  WORKERS ||--o{ WORK_ORDERS : performs
+  WORK_ORDERS ||--o{ WORK_UPDATES : logs
+  WORK_ORDERS ||--o{ REQUEST_ATTACHMENTS : "before/after"
+  DOCUMENTS ||--o{ DOCUMENT_CHUNKS : "indexed as"
+  USERS {
+    uuid id PK
+    text email
+    text full_name
+    text role
+  }
+  PROPERTIES {
+    uuid id PK
+    text name
+    text code
+    text city
+  }
+  UNITS {
+    uuid id PK
+    uuid property_id FK
+    text unit_number
+    text status
+  }
+  TENANTS {
+    uuid id PK
+    uuid user_id FK
+  }
+  TENANCIES {
+    uuid id PK
+    uuid tenant_id FK
+    uuid unit_id FK
+    date start_date
+    date end_date
+  }
+  WORKERS {
+    uuid id PK
+    uuid user_id FK
+    text_array specialisations
+    text availability
+  }
+  MAINTENANCE_REQUESTS {
+    uuid id PK
+    text reference_number
+    text category
+    text priority
+    text status
+  }
+  WORK_ORDERS {
+    uuid id PK
+    uuid maintenance_request_id FK
+    uuid worker_id FK
+    text status
+    timestamptz scheduled_for
+  }
+  WORK_UPDATES {
+    uuid id PK
+    uuid work_order_id FK
+    text type
+    text message
+  }
+  REQUEST_ATTACHMENTS {
+    uuid id PK
+    text kind
+    text storage_path
+  }
+  REQUEST_STATUS_HISTORY {
+    uuid id PK
+    text from_status
+    text to_status
+  }
+  REQUEST_NOTES {
+    uuid id PK
+    text body
+    bool is_internal
+  }
+  NOTIFICATIONS {
+    uuid id PK
+    uuid user_id FK
+    text type
+    bool is_read
+  }
+  PROPERTY_NOTICES {
+    uuid id PK
+    text title
+    text category
+  }
+  DOCUMENTS {
+    uuid id PK
+    text title
+    text visibility
+    bool is_knowledge_source
+  }
+  DOCUMENT_CHUNKS {
+    uuid id PK
+    vector embedding
+  }
+  AUDIT_LOGS {
+    uuid id PK
+    text action
+    text entity_type
+  }

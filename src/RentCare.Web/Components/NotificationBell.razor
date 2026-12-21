@@ -1,0 +1,64 @@
+@implements IDisposable
+@inject INotificationService Notifications
+@inject NavigationManager Nav
+<div class="dropdown">
+    <button class="icon-btn" aria-label="Notifications" aria-expanded="@open" @onclick="Toggle">
+        <Icon Name="bell" Size="18" />
+        @if (unread > 0) {<span class="dot">@(unread > 9 ? "9+" : unread.ToString())</span>}
+    </button>
+    @if (open)
+    {
+        <div class="click-away" @onclick="() => open = false"></div>
+        <div class="dropdown-menu" role="menu">
+            <div class="dm-head">
+                <strong>Notifications</strong>
+                <button class="btn btn-sm btn-ghost" @onclick="MarkAll" disabled="@(unread == 0)">Mark all read</button>
+            </div>
+            <div class="dm-body">
+                @if (items is null) { <LoadingState Rows="3" Variant="rows" /> }
+                else { <NotificationList Items="items.Take(8).ToList()" OnSelect="Select" /> }
+            </div>
+            <div class="card-footer center"><a href="notifications" @onclick="() => open = false">View all notifications</a></div>
+        </div>
+    }
+</div>
+@code {
+    private bool open;
+    private int unread;
+    private IReadOnlyList<NotificationDto>? items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Notifications.NotificationsChanged += Changed;
+        unread = await Notifications.GetUnreadCountAsync();
+    }
+
+    private async Task Toggle()
+    {
+        open = !open;
+        if (open) items = await Notifications.GetMineAsync();
+    }
+
+    private async Task Select(NotificationDto n)
+    {
+        await Notifications.MarkReadAsync(n.Id);
+        open = false;
+        if (n.MaintenanceRequestId is { } id) Nav.NavigateTo($"maintenance/{id}");
+        else Nav.NavigateTo("notifications");
+    }
+
+    private async Task MarkAll()
+    {
+        await Notifications.MarkAllReadAsync();
+        items = await Notifications.GetMineAsync();
+    }
+
+    private void Changed() => InvokeAsync(async () =>
+    {
+        unread = await Notifications.GetUnreadCountAsync();
+        if (open) items = await Notifications.GetMineAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Notifications.NotificationsChanged -= Changed;
+}

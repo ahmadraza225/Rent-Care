@@ -1,0 +1,19 @@
+@using RentCare.Application.Contracts
+@* Horizontal bar chart (accessible: values are rendered as text). *@
+@{ var max = Math.Max(1, Points.Count == 0 ? 1 : Points.Max(p => p.Value)); }
+<div class="chart-bars" role="list">
+    @foreach (var p in Points)
+    {
+        <div class="chart-bar-row" role="listitem" title="@p.Label: @p.Value">
+            <span class="label">@p.Label</span>
+            <span class="track"><span class="fill" style="width:@((p.Value / max * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%;background:@(UseKeyColors ? Tones.ChartColor(p.Key) : Color)"></span></span>
+            <span class="value">@p.Value.ToString(Format)</span>
+        </div>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ChartPoint> Points { get; set; } = [];
+    [Parameter] public string Color { get; set; } = "#d1305f";
+    [Parameter] public bool UseKeyColors { get; set; }
+    [Parameter] public string Format { get; set; } = "0";
+}

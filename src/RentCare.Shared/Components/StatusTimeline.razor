@@ -1,0 +1,31 @@
+@using RentCare.Application.Common
+@using RentCare.Application.Contracts
+<ol class="timeline">
+    @foreach (var e in (NewestFirst ? Entries.OrderByDescending(x => x.OccurredAt) : Entries.OrderBy(x => x.OccurredAt)))
+    {
+        <li>
+            <span class="t-dot tone-@Tones.For(e.Status)"><Icon Name="@IconFor(e.Status)" Size="12" Stroke="2.4" /></span>
+            <div class="t-title">@e.Title</div>
+            <div class="t-meta">@e.ActorName · @e.OccurredAt.LocalDateTime.ToString("ddd d MMM, HH:mm") · @Display.Relative(e.OccurredAt)</div>
+            @if (!string.IsNullOrWhiteSpace(e.Note)) {<div class="t-note">@e.Note</div>}
+        </li>
+    }
+</ol>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TimelineEntryDto> Entries { get; set; } = [];
+    [Parameter] public bool NewestFirst { get; set; }
+
+    public static string IconFor(RequestStatus s) => s switch
+    {
+        RequestStatus.Submitted => "send",
+        RequestStatus.UnderReview => "eye",
+        RequestStatus.Assigned => "user",
+        RequestStatus.Accepted => "thumb",
+        RequestStatus.InProgress => "wrench",
+        RequestStatus.Completed => "check",
+        RequestStatus.Approved => "shield",
+        RequestStatus.Rejected => "x",
+        RequestStatus.Reopened => "rotate",
+        _ => "dot"
+    };
+}

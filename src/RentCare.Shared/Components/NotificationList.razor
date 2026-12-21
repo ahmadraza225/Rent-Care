@@ -1,0 +1,47 @@
+@using RentCare.Application.Common
+@using RentCare.Application.Contracts
+@if (Items.Count == 0)
+{
+    <EmptyState Icon="bell" Title="You're all caught up" Message="New updates about requests and announcements will appear here." />
+}
+else
+{
+    <div class="list">
+        @foreach (var n in Items)
+        {
+            <button class="list-item @(n.IsRead ? "" : "unread")" @onclick="() => OnSelect.InvokeAsync(n)">
+                <span class="li-icon tone-@ToneFor(n.Type)"><Icon Name="@IconFor(n.Type)" Size="16" /></span>
+                <div class="grow">
+                    <div class="li-title">@n.Title</div>
+                    <div class="small muted">@n.Message</div>
+                    <div class="xs subtle mt-4">@Display.Relative(n.CreatedAt)</div>
+                </div>
+            </button>
+        }
+    </div>
+}
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<NotificationDto> Items { get; set; } = [];
+    [Parameter] public EventCallback<NotificationDto> OnSelect { get; set; }
+
+    public static string IconFor(NotificationType t) => t switch
+    {
+        NotificationType.RequestSubmitted => "clipboard",
+        NotificationType.WorkerAssigned => "hardhat",
+        NotificationType.RepairCompleted => "check-circle",
+        NotificationType.RequestApproved => "shield",
+        NotificationType.RequestReopened => "rotate",
+        NotificationType.Announcement => "megaphone",
+        _ => "bell"
+    };
+
+    public static string ToneFor(NotificationType t) => t switch
+    {
+        NotificationType.RequestSubmitted => "blue",
+        NotificationType.WorkerAssigned => "violet",
+        NotificationType.RepairCompleted or NotificationType.RequestApproved => "green",
+        NotificationType.RequestReopened => "orange",
+        NotificationType.Announcement => "amber",
+        _ => "slate"
+    };
+}

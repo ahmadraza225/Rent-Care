@@ -1,0 +1,9 @@
+<div class="person">
+    <Avatar Name="@Name" Size="@Size" />
+    <div class="meta"><strong>@Name</strong>@if (!string.IsNullOrEmpty(Sub)) {<span>@Sub</span>}</div>
+</div>
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public string? Sub { get; set; }
+    [Parameter] public string Size { get; set; } = "sm";
+}

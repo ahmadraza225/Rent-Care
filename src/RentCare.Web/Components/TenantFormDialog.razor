@@ -1,0 +1,80 @@
+<Modal IsOpen="IsOpen" IsOpenChanged="IsOpenChanged" Title="@(Existing is null ? "Add tenant" : $"Edit {Existing.FullName}")" Size="lg">
+    <ChildContent>
+        <EditForm Model="model" OnValidSubmit="SubmitAsync" id="tenant-form" FormName="tenant">
+            <DataAnnotationsValidator />
+            @if (error is not null) {<div class="alert alert-danger mb-12"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+            <div class="form-grid">
+                <FormField Label="Full name" Required="true" For="t-name"><InputText id="t-name" class="input" @bind-Value="model.FullName" /><ValidationMessage For="() => model.FullName" /></FormField>
+                <FormField Label="Email" Required="true" For="t-email"><InputText id="t-email" class="input" type="email" @bind-Value="model.Email" /><ValidationMessage For="() => model.Email" /></FormField>
+                <FormField Label="Phone" For="t-phone"><InputText id="t-phone" class="input" @bind-Value="model.Phone" /><ValidationMessage For="() => model.Phone" /></FormField>
+                <FormField Label="Unit" For="t-unit" Hint="Only vacant units are listed (plus the tenant's current unit).">
+                    <select id="t-unit" class="select" value="@model.UnitId" @onchange="UnitChanged">
+                        <option value="">No unit (not housed)</option>
+                        @foreach (var g in units.GroupBy(u => u.PropertyName))
+                        {
+                            <optgroup label="@g.Key">@foreach (var u in g) {<option value="@u.Id">@u.UnitNumber · £@u.MonthlyRent.ToString("N0")</option>}</optgroup>
+                        }
+                    </select>
+                </FormField>
+                <FormField Label="Lease start" For="t-start"><InputDate id="t-start" class="input" @bind-Value="model.LeaseStart" /></FormField>
+                <FormField Label="Lease end" For="t-end"><InputDate id="t-end" class="input" @bind-Value="model.LeaseEnd" /></FormField>
+                <FormField Label="Monthly rent (£)" For="t-rent"><InputNumber id="t-rent" class="input" @bind-Value="model.MonthlyRent" /><ValidationMessage For="() => model.MonthlyRent" /></FormField>
+                <div></div>
+                <FormField Label="Emergency contact" For="t-ec"><InputText id="t-ec" class="input" @bind-Value="model.EmergencyContactName" /></FormField>
+                <FormField Label="Emergency phone" For="t-ecp"><InputText id="t-ecp" class="input" @bind-Value="model.EmergencyContactPhone" /><ValidationMessage For="() => model.EmergencyContactPhone" /></FormField>
+            </div>
+            @if (model.LeaseEnd is { } e && model.LeaseStart is { } s && e <= s) {<div class="validation-message mt-8">Lease end must be after the start date.</div>}
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="() => IsOpenChanged.InvokeAsync(false)">Cancel</button>
+        <button class="btn btn-primary" type="submit" form="tenant-form" disabled="@busy">@if (busy) {<span class="spinner"></span>}@(Existing is null ? "Add tenant" : "Save changes")</button>
+    </Footer>
+</Modal>
+@code {
+    [Inject] ITenantService Tenants { get; set; } = default!;
+    [Inject] IUnitService Units { get; set; } = default!;
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public TenantDto? Existing { get; set; }
+    [Parameter] public EventCallback<TenantDto> OnSaved { get; set; }
+    private TenantUpsertRequest model = new();
+    private IReadOnlyList<UnitDto> units = [];
+    private bool busy, wasOpen;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsOpen && !wasOpen)
+        {
+            wasOpen = true;
+            error = null;
+            model = Existing is { } t
+                ? new TenantUpsertRequest { FullName = t.FullName, Email = t.Email, Phone = t.Phone, UnitId = t.UnitId, LeaseStart = t.LeaseStart, LeaseEnd = t.LeaseEnd, MonthlyRent = t.MonthlyRent, EmergencyContactName = t.EmergencyContactName, EmergencyContactPhone = t.EmergencyContactPhone }
+                : new TenantUpsertRequest { LeaseStart = DateOnly.FromDateTime(DateTime.Today), LeaseEnd = DateOnly.FromDateTime(DateTime.Today).AddYears(1).AddDays(-1) };
+            try { units = (await Units.GetAllAsync()).Where(u => u.Status == UnitStatus.Vacant || u.Id == Existing?.UnitId).ToList(); }
+            catch (Exception ex) { error = ErrorText.From(ex); }
+        }
+        else if (!IsOpen) wasOpen = false;
+    }
+
+    private void UnitChanged(ChangeEventArgs e)
+    {
+        model.UnitId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        if (model.UnitId is { } uid && units.FirstOrDefault(u => u.Id == uid) is { } unit && Existing?.UnitId != uid) model.MonthlyRent = unit.MonthlyRent;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (model.LeaseEnd is { } e && model.LeaseStart is { } s && e <= s) return;
+        busy = true; error = null;
+        try
+        {
+            var saved = Existing is null ? await Tenants.CreateAsync(model) : await Tenants.UpdateAsync(Existing.Id, model);
+            await IsOpenChanged.InvokeAsync(false);
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+}

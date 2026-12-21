@@ -1,0 +1,171 @@
+@page "/properties/{Id:guid}"
+@inject IPropertyService Properties
+@inject IUnitService Units
+@inject IMaintenanceRequestService Requests
+@inject INoticeService Notices
+@inject NavigationManager Nav
+@inject ToastService Toasts
+
+<PageTitle>@(property?.Name ?? "Property") · RentCare</PageTitle>
+@if (error is not null && property is null) { <ErrorState Message="@error" OnRetry="LoadAsync" /> }
+else if (property is null) { <LoadingState Message="Loading property…" /> }
+else
+{
+    <PageHeader Title="@property.Name" Subtitle="@property.FullAddress">
+        <Breadcrumbs><a href="properties">Properties</a><Icon Name="chevron-right" Size="12" /><span>@property.Code</span></Breadcrumbs>
+        <Actions>
+            <button class="btn btn-danger" @onclick="() => deleteOpen = true"><Icon Name="trash" Size="16" />Delete</button>
+            <button class="btn" @onclick="() => editOpen = true"><Icon Name="edit" Size="16" />Edit property</button>
+            <button class="btn btn-primary" @onclick="AddUnit"><Icon Name="plus" Size="16" />Add unit</button>
+        </Actions>
+    </PageHeader>
+
+    <div class="grid grid-kpi mb-16">
+        <KpiCard Label="Units" Value="@property.TotalUnits.ToString()" Icon="door" Hint="@Display.Label(property.Type)" />
+        <KpiCard Label="Occupied" Value="@property.OccupiedUnits.ToString()" Icon="users" Tone="green" Hint="@($"{property.OccupancyRate:P0} occupancy")" />
+        <KpiCard Label="Vacant" Value="@property.VacantUnits.ToString()" Icon="key" Hint="Including units under maintenance" />
+        <KpiCard Label="Open requests" Value="@property.OpenRequests.ToString()" Icon="clipboard" Tone="accent" Href="@($"maintenance?propertyId={property.Id}&open=true")" Hint="View in maintenance" />
+    </div>
+
+    <div class="grid grid-main-side">
+        <div class="card">
+            <div class="card-header"><h2>Units</h2>
+                <Segmented TValue="string" Options="unitFilters" @bind-Value="unitFilter" />
+            </div>
+            @if (units is null) { <LoadingState Rows="6" Variant="rows" /> }
+            else
+            {
+                var shown = units.Where(u => unitFilter == "all" || u.Status.ToString() == unitFilter).ToList();
+                @if (shown.Count == 0) { <EmptyState Icon="door" Title="No units in this view" /> }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead><tr><th>Unit</th><th>Layout</th><th class="num">Rent</th><th>Status</th><th>Tenant</th><th class="num">Open</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var u in shown)
+                                {
+                                    <tr>
+                                        <td class="cell-title">@u.UnitNumber <span class="cell-sub">· floor @u.Floor</span></td>
+                                        <td class="small">@u.Bedrooms bed · @u.Bathrooms bath · @u.AreaSqm.ToString("0") m²</td>
+                                        <td class="num">£@u.MonthlyRent.ToString("N0")</td>
+                                        <td><Badge Tone="@Tones.For(u.Status)" Dot="true">@Display.Label(u.Status)</Badge></td>
+                                        <td>@if (u.CurrentTenantName is not null) {<div class="small">@u.CurrentTenantName</div><div class="cell-sub">Lease to @u.LeaseEnd?.ToString("MMM yyyy")</div>} else {<span class="subtle small">—</span>}</td>
+                                        <td class="num">@u.OpenRequests</td>
+                                        <td class="actions-cell">
+                                            <button class="btn btn-sm btn-ghost" @onclick="() => History(u)" title="Tenancy history"><Icon Name="history" Size="14" /></button>
+                                            <button class="btn btn-sm btn-ghost" @onclick="() => EditUnit(u)"><Icon Name="edit" Size="14" />Edit</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </div>
+        <div class="stack">
+            <Card Title="About">
+                <dl class="dl" style="grid-template-columns:100px 1fr">
+                    <dt>Code</dt><dd class="mono">@property.Code</dd>
+                    <dt>Type</dt><dd>@Display.Label(property.Type)</dd>
+                    <dt>Built</dt><dd>@(property.YearBuilt?.ToString() ?? "—")</dd>
+                    <dt>Manager</dt><dd>@property.ManagerName</dd>
+                </dl>
+                @if (!string.IsNullOrWhiteSpace(property.Description)) {<p class="small muted mt-12">@property.Description</p>}
+            </Card>
+            <Card Title="Open requests" Flush="true">
+                <Actions><a class="btn btn-sm btn-ghost" href="@($"maintenance?propertyId={property.Id}")">All</a></Actions>
+                <ChildContent>
+                    @if (openRequests is null) { <LoadingState Rows="3" Variant="rows" /> }
+                    else if (openRequests.Count == 0) { <EmptyState Icon="check-circle" Title="No open requests" /> }
+                    else
+                    {
+                        <div class="list">
+                            @foreach (var r in openRequests)
+                            {
+                                <a class="list-item" href="@($"maintenance/{r.Id}")">
+                                    <div class="grow"><div class="li-title small">@r.Title</div><div class="li-sub">Unit @r.UnitNumber · <span class="mono">@r.ReferenceNumber</span></div></div>
+                                    <StatusBadge Status="r.Status" />
+                                </a>
+                            }
+                        </div>
+                    }
+                </ChildContent>
+            </Card>
+            <Card Title="Announcements" Flush="true">
+                <Actions><a class="btn btn-sm btn-ghost" href="announcements">Manage</a></Actions>
+                <ChildContent>
+                    @if (notices is null || notices.Count == 0) { <EmptyState Icon="megaphone" Title="No announcements" /> }
+                    else
+                    {
+                        <div class="list">@foreach (var n in notices.Take(4)) {<div class="list-item"><div class="grow"><div class="li-title small">@n.Title</div><div class="li-sub">@n.PropertyName · @Display.Relative(n.PublishedAt)</div></div><Badge Tone="@Tones.For(n.Category)">@n.Category</Badge></div>}</div>
+                    }
+                </ChildContent>
+            </Card>
+        </div>
+    </div>
+
+    <PropertyFormDialog @bind-IsOpen="editOpen" Existing="property" OnSaved="PropertySaved" />
+    <UnitFormDialog @bind-IsOpen="unitOpen" PropertyId="property.Id" PropertyName="@property.Name" Existing="editingUnit" OnSaved="UnitSaved" />
+    <ConfirmDialog @bind-IsOpen="deleteOpen" Title="Delete property?" Message="@($"{property.Name} and its vacant units will be removed. Properties with occupied units cannot be deleted.")" ConfirmText="Delete property" Danger="true" OnConfirm="DeleteAsync" />
+    <Modal @bind-IsOpen="historyOpen" Title="@($"Tenancy history · unit {historyUnit?.UnitNumber}")">
+        @if (history is null) { <LoadingState /> }
+        else if (history.Count == 0) { <EmptyState Icon="history" Title="No tenancies recorded" /> }
+        else
+        {
+            <table class="table"><thead><tr><th>Tenant</th><th>From</th><th>To</th><th class="num">Rent</th></tr></thead>
+                <tbody>@foreach (var h in history) {<tr><td>@h.TenantName</td><td>@h.StartDate.ToString("d MMM yyyy")</td><td>@(h.EndDate?.ToString("d MMM yyyy") ?? "—")</td><td class="num">£@h.MonthlyRent.ToString("N0")</td></tr>}</tbody></table>
+        }
+    </Modal>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private PropertyDto? property;
+    private IReadOnlyList<UnitDto>? units;
+    private IReadOnlyList<MaintenanceRequestSummaryDto>? openRequests;
+    private IReadOnlyList<NoticeDto>? notices;
+    private IReadOnlyList<TenancyHistoryDto>? history;
+    private UnitDto? editingUnit, historyUnit;
+    private string? error;
+    private bool editOpen, unitOpen, deleteOpen, historyOpen;
+    private string unitFilter = "all";
+    private static readonly IReadOnlyList<(string, string, int?)> unitFilters = [("All", "all", null), ("Occupied", "Occupied", null), ("Vacant", "Vacant", null), ("Maintenance", "UnderMaintenance", null)];
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try
+        {
+            property = await Properties.GetByIdAsync(Id);
+            var unitsTask = Units.GetByPropertyAsync(Id);
+            var reqTask = Requests.QueryAsync(new MaintenanceQuery { PropertyId = Id, OpenOnly = true, PageSize = 6 });
+            var noticeTask = Notices.GetAllAsync(Id);
+            units = await unitsTask;
+            openRequests = (await reqTask).Items;
+            notices = await noticeTask;
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+    }
+
+    private void AddUnit() { editingUnit = null; unitOpen = true; }
+    private void EditUnit(UnitDto u) { editingUnit = u; unitOpen = true; }
+
+    private async Task History(UnitDto u)
+    {
+        historyUnit = u; history = null; historyOpen = true;
+        try { history = await Units.GetTenancyHistoryAsync(u.Id); } catch (Exception ex) { Toasts.Error(ex); historyOpen = false; }
+    }
+
+    private async Task UnitSaved(UnitDto u) { Toasts.Success(editingUnit is null ? "Unit added" : "Unit updated", $"Unit {u.UnitNumber}"); await LoadAsync(); }
+    private async Task PropertySaved(PropertyDto p) { Toasts.Success("Property updated", p.Name); await LoadAsync(); }
+
+    private async Task DeleteAsync(string _)
+    {
+        try { await Properties.DeleteAsync(Id); Toasts.Success("Property deleted"); Nav.NavigateTo("properties"); }
+        catch (Exception ex) { Toasts.Error(ex); deleteOpen = false; }
+    }
+}

@@ -1,0 +1,15 @@
+@typeparam TValue
+<div class="segmented" role="tablist">
+    @foreach (var o in Options)
+    {
+        <button type="button" role="tab" aria-selected="@(Equals(o.Value, Value))" class="@(Equals(o.Value, Value) ? "active" : "")" @onclick="() => Select(o.Value)">
+            @o.Label@if (o.Count is not null) {<span class="count">@o.Count</span>}
+        </button>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<(string Label, TValue Value, int? Count)> Options { get; set; } = [];
+    [Parameter] public TValue? Value { get; set; }
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    private async Task Select(TValue v) { Value = v; await ValueChanged.InvokeAsync(v); }
+}

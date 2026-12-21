@@ -1,0 +1,7 @@
+<span class="badge tone-@Tone @Class">@if (Dot) {<span class="bdot"></span>}@ChildContent</span>
+@code {
+    [Parameter] public string Tone { get; set; } = "slate";
+    [Parameter] public bool Dot { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

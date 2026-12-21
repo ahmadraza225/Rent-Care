@@ -1,0 +1,34 @@
+flowchart LR
+  subgraph Clients
+    M["RentCare Mobile<br/>.NET MAUI Blazor Hybrid<br/>(Tenants · Workers)"]
+    W["RentCare Web<br/>Blazor WebAssembly PWA<br/>(Property managers)"]
+  end
+  subgraph Shared["Shared Razor UI (RentCare.Shared)"]
+    S["Design system · components · mobile screens"]
+  end
+  subgraph API["RentCare.Api (ASP.NET Core 10)"]
+    E["Minimal API endpoints<br/>JWT auth + role policies"]
+    H["SignalR hub<br/>/hubs/maintenance"]
+    B["Background queue<br/>reminders · email"]
+    AI["Semantic Kernel<br/>RAG assistant"]
+  end
+  subgraph Supabase["Supabase (Ahmed)"]
+    PG[("PostgreSQL<br/>+ pgvector")]
+    AU["Auth (GoTrue)"]
+    ST["Storage buckets"]
+  end
+  L[("SQLite<br/>offline cache + outbox")]
+  LLM["LLM provider<br/>OpenAI / Azure OpenAI"]
+  M --- S
+  W --- S
+  M -- "HTTPS / JSON" --> E
+  W -- "HTTPS / JSON" --> E
+  M <-. "WebSocket" .-> H
+  W <-. "WebSocket" .-> H
+  M --- L
+  E --> PG
+  E --> AU
+  E --> ST
+  AI --> PG
+  AI --> LLM
+  B --> PG

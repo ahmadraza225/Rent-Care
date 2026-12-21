@@ -1,0 +1,27 @@
+@page "/worker/schedule"
+@inject IWorkOrderService WorkOrders
+
+<PageTitle>Schedule · RentCare</PageTitle>
+<MAppBar Title="My schedule" />
+<div class="m-content">
+    <Loadable T="IReadOnlyList<ScheduleItemDto>" Load="ct => WorkOrders.GetScheduleAsync(DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(DateTime.Today.AddDays(13)), null, ct)" LoadingVariant="rows">
+        @if (context.Count == 0) { <EmptyState Icon="calendar" Title="Nothing scheduled" Message="Visits for the next two weeks appear here once scheduled." /> }
+        @foreach (var day in context.GroupBy(i => i.ScheduledFor.LocalDateTime.Date))
+        {
+            <div class="m-section-title"><span>@DayLabel(day.Key)</span><span class="small">@day.Count() visit@(day.Count() == 1 ? "" : "s")</span></div>
+            <div class="m-card">
+                @foreach (var s in day)
+                {
+                    <a class="m-row" href="@($"worker/jobs/{s.WorkOrderId}")">
+                        <div style="width:54px" class="center"><div class="strong">@s.ScheduledFor.LocalDateTime.ToString("HH:mm")</div><div class="xs subtle">@(s.EstimatedHours is { } h ? $"{h:0.#} h" : "")</div></div>
+                        <div class="grow"><div class="m-title">@s.Title</div><div class="m-sub">@s.PropertyName · @s.UnitNumber · <span class="mono">@s.ReferenceNumber</span></div></div>
+                        <PriorityBadge Priority="s.Priority" />
+                    </a>
+                }
+            </div>
+        }
+    </Loadable>
+</div>
+@code {
+    private static string DayLabel(DateTime d) => d == DateTime.Today ? "Today" : d == DateTime.Today.AddDays(1) ? "Tomorrow" : d.ToString("dddd d MMM");
+}

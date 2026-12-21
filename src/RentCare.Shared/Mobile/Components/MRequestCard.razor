@@ -1,0 +1,13 @@
+<a class="m-req" href="@Href">
+    <div class="top"><span class="ref">@Request.ReferenceNumber</span><StatusBadge Status="Request.Status" /></div>
+    <div class="title">@Request.Title</div>
+    <div class="meta">
+        <span class="row" style="gap:4px"><Icon Name="@Icon.ForCategory(Request.Category)" Size="14" />@Display.Label(Request.Category)</span>
+        <PriorityBadge Priority="Request.Priority" />
+        <span>@Display.Relative(Request.UpdatedAt)</span>
+    </div>
+</a>
+@code {
+    [Parameter, EditorRequired] public MaintenanceRequestSummaryDto Request { get; set; } = default!;
+    private string Href => $"tenant/requests/{Request.Id}";
+}

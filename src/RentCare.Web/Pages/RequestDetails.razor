@@ -1,0 +1,257 @@
+@page "/maintenance/{Id:guid}"
+@implements IDisposable
+@inject IMaintenanceRequestService Requests
+@inject IAIService AI
+@inject IRealtimeClient Realtime
+@inject ToastService Toasts
+
+<PageTitle>@(detail?.Summary.ReferenceNumber ?? "Request") · RentCare</PageTitle>
+
+@if (error is not null && detail is null)
+{
+    <ErrorState Message="@error" OnRetry="LoadAsync" />
+}
+else if (detail is null)
+{
+    <LoadingState Message="Loading request…" />
+}
+else
+{
+    var r = detail.Summary;
+    <PageHeader Title="@r.Title">
+        <Breadcrumbs><a href="maintenance">Maintenance</a><Icon Name="chevron-right" Size="12" /><span class="mono">@r.ReferenceNumber</span></Breadcrumbs>
+        <Actions>
+            @if (r.Status is RequestStatus.Submitted or RequestStatus.Reopened)
+            {
+                <button class="btn" @onclick="StartReview" disabled="@busy"><Icon Name="eye" Size="16" />Start review</button>
+            }
+            @if (detail.AllowedNextStatuses.Contains(RequestStatus.Rejected))
+            {
+                <button class="btn btn-danger" @onclick="() => rejectOpen = true" disabled="@busy"><Icon Name="x-circle" Size="16" />Reject</button>
+            }
+            @if (detail.AllowedNextStatuses.Contains(RequestStatus.Assigned))
+            {
+                <button class="btn btn-primary" @onclick="() => assignOpen = true" disabled="@busy"><Icon Name="hardhat" Size="16" />@(r.AssignedWorkerName is null ? "Assign worker" : "Reassign")</button>
+            }
+            @if (r.Status == RequestStatus.Completed)
+            {
+                <button class="btn" @onclick="() => reopenOpen = true" disabled="@busy"><Icon Name="rotate" Size="16" />Reopen</button>
+                <button class="btn btn-success" @onclick="() => approveOpen = true" disabled="@busy"><Icon Name="check" Size="16" />Approve work</button>
+            }
+            else if (r.Status is RequestStatus.Approved or RequestStatus.Rejected)
+            {
+                <button class="btn" @onclick="() => reopenOpen = true" disabled="@busy"><Icon Name="rotate" Size="16" />Reopen request</button>
+            }
+        </Actions>
+    </PageHeader>
+
+    <div class="card mb-16">
+        <div class="card-body">
+            <div class="row wrap" style="gap:18px;margin-bottom:16px">
+                <StatusBadge Status="r.Status" />
+                <div class="row small"><span class="subtle">Priority</span>
+                    <select class="select" style="height:30px;width:auto;font-size:13px" value="@r.Priority" @onchange="ChangePriority" disabled="@(!r.IsOpen || busy)" aria-label="Change priority">
+                        @foreach (var p in Enum.GetValues<Priority>()) {<option value="@p">@p</option>}
+                    </select>
+                </div>
+                <div class="row small"><Icon Name="@Icon.ForCategory(r.Category)" Size="15" Class="subtle" />@Display.Label(r.Category)</div>
+                <div class="row small"><Icon Name="clock" Size="15" Class="subtle" />Reported @r.CreatedAt.LocalDateTime.ToString("ddd d MMM yyyy, HH:mm") (@Display.Relative(r.CreatedAt))</div>
+                @if (r.IsOverdue(DateTimeOffset.UtcNow)) {<Badge Tone="red" Dot="true">Response target of @RentCare.Domain.Workflow.MaintenanceWorkflow.TargetResponseHours(r.Priority) h exceeded</Badge>}
+            </div>
+            <ProgressSteps Status="r.Status" Reached="ReachedStatus" />
+            @if (r.Status == RequestStatus.Completed)
+            {
+                <div class="alert alert-info mt-16"><Icon Name="info" Size="16" /><span><strong>Ready for your review.</strong> @detail.WorkOrder?.WorkerName marked this job complete. Check the after photos and summary, then approve or reopen.</span></div>
+            }
+        </div>
+    </div>
+
+    <div class="grid grid-main-side">
+        <div class="stack">
+            <Card Title="Issue details">
+                <p style="white-space:pre-wrap">@detail.Description</p>
+                <hr />
+                <dl class="dl">
+                    <dt>Preferred visit</dt><dd>@(detail.PreferredVisitDate?.ToString("ddd d MMM yyyy") ?? "No preference") @detail.PreferredTimeWindow</dd>
+                    <dt>Access</dt><dd>@(string.IsNullOrWhiteSpace(detail.AccessInstructions) ? "No instructions" : detail.AccessInstructions)</dd>
+                    <dt>Permission to enter</dt><dd>@(detail.PermissionToEnter ? "Yes — technician may enter if nobody is home" : "No — tenant must be present")</dd>
+                </dl>
+            </Card>
+            <Card Title="Photos" Sub="@($"{detail.Attachments.Count(a => a.Kind == AttachmentKind.IssuePhoto)} from tenant")">
+                <PhotoGrid Photos="detail.Attachments.Where(a => a.Kind == AttachmentKind.IssuePhoto).ToList()" EmptyText="The tenant didn't attach photos." />
+            </Card>
+            @if (detail.WorkOrder is { } wo)
+            {
+                <Card Title="Work order">
+                    <Actions><WorkOrderBadge Status="wo.Status" /></Actions>
+                    <ChildContent>
+                        <div class="grid grid-2" style="gap:12px">
+                            <Person Name="@wo.WorkerName" Sub="Assigned maintenance worker" Size="" />
+                            <dl class="dl" style="grid-template-columns:110px 1fr">
+                                <dt>Scheduled</dt><dd>@(wo.ScheduledFor?.LocalDateTime.ToString("ddd d MMM, HH:mm") ?? "Not scheduled")</dd>
+                                <dt>Estimate</dt><dd>@(wo.EstimatedHours is { } e ? $"{e:0.##} h" : "—")@(wo.ActualHours is { } a ? $" · actual {a:0.##} h" : "")</dd>
+                            </dl>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(wo.ManagerInstructions)) {<div class="alert alert-info mt-12"><Icon Name="note" Size="16" /><span>@wo.ManagerInstructions</span></div>}
+                        @if (!string.IsNullOrWhiteSpace(wo.CompletionSummary)) {<div class="alert alert-success mt-12"><Icon Name="check-circle" Size="16" /><span><strong>Completion summary:</strong> @wo.CompletionSummary</span></div>}
+                        @if (wo.BeforePhotos.Any() || wo.AfterPhotos.Any())
+                        {
+                            <h3 class="mt-16 mb-8">Before &amp; after</h3>
+                            <PhotoGrid Photos="wo.BeforePhotos.Concat(wo.AfterPhotos).ToList()" ShowKind="true" />
+                        }
+                        <h3 class="mt-16 mb-8">Progress updates</h3>
+                        @if (wo.Updates.Count == 0) {<p class="subtle small">No updates yet.</p>}
+                        else
+                        {
+                            <div class="list card">
+                                @foreach (var u in wo.Updates)
+                                {
+                                    <div class="list-item"><span class="li-icon"><Icon Name="@(u.Type switch { WorkUpdateType.Photo => "camera", WorkUpdateType.Schedule => "calendar", WorkUpdateType.Note => "note", _ => "wrench" })" Size="15" /></span>
+                                        <div class="grow"><div class="small">@u.Message</div><div class="xs subtle">@u.AuthorName · @u.CreatedAt.LocalDateTime.ToString("d MMM, HH:mm")</div></div></div>
+                                }
+                            </div>
+                        }
+                    </ChildContent>
+                </Card>
+            }
+            <Card Title="Notes" Sub="internal notes are visible to managers only">
+                @if (detail.Notes.Count > 0)
+                {
+                    <div class="stack-sm mb-16">
+                        @foreach (var n in detail.Notes)
+                        {
+                            <div class="row" style="align-items:flex-start">
+                                <Avatar Name="@n.AuthorName" Size="sm" />
+                                <div class="grow">
+                                    <div class="small"><span class="strong">@n.AuthorName</span> <span class="subtle">· @Display.Relative(n.CreatedAt)</span> @if (n.IsInternal) {<Badge Tone="amber">Internal</Badge>} else {<Badge Tone="blue">Shared with tenant</Badge>}</div>
+                                    <div class="small mt-4">@n.Body</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                <EditForm Model="note" OnValidSubmit="AddNote" FormName="note">
+                    <DataAnnotationsValidator />
+                    <InputTextArea class="textarea" rows="2" @bind-Value="note.Body" placeholder="Add a note…" aria-label="Note" />
+                    <ValidationMessage For="() => note.Body" />
+                    <div class="row-between mt-8">
+                        <label class="check small"><InputCheckbox @bind-Value="note.IsInternal" />Internal note (not visible to the tenant)</label>
+                        <button class="btn btn-sm" type="submit" disabled="@busy"><Icon Name="send" Size="14" />Add note</button>
+                    </div>
+                </EditForm>
+            </Card>
+        </div>
+
+        <div class="stack">
+            <Card Title="Tenant &amp; location">
+                <Person Name="@r.TenantName" Sub="Tenant" Size="" />
+                <dl class="dl mt-16" style="grid-template-columns:90px 1fr">
+                    <dt>Property</dt><dd><a href="@($"properties/{r.PropertyId}")">@r.PropertyName</a></dd>
+                    <dt>Unit</dt><dd>@r.UnitNumber</dd>
+                    <dt>Address</dt><dd>@detail.PropertyAddress</dd>
+                    <dt>Phone</dt><dd>@(detail.TenantPhone ?? "—")</dd>
+                    <dt>Email</dt><dd>@(detail.TenantEmail ?? "—")</dd>
+                </dl>
+            </Card>
+            <Card Title="AI summary">
+                <Actions><button class="btn btn-sm btn-ghost" @onclick="Summarise" disabled="@summarising"><Icon Name="sparkles" Size="14" />@(summary is null ? "Generate" : "Refresh")</button></Actions>
+                <ChildContent>
+                    @if (summarising) {<div class="row small muted"><span class="spinner"></span>Summarising…</div>}
+                    else if (summary is not null) {<p class="small">@summary</p><p class="xs subtle mt-8">@AI.Mode</p>}
+                    else {<p class="small subtle">Generate a short summary of this request's history for handover or reporting.</p>}
+                </ChildContent>
+            </Card>
+            <Card Title="Status history">
+                <StatusTimeline Entries="detail.Timeline" NewestFirst="true" />
+            </Card>
+        </div>
+    </div>
+
+    <AssignWorkerDialog @bind-IsOpen="assignOpen" Category="r.Category" IsReassign="@(r.AssignedWorkerName is not null)"
+                        Subtitle="@($"{r.ReferenceNumber} · {Display.Label(r.Category)} · {r.PropertyName} {r.UnitNumber}")" OnAssign="AssignAsync" />
+    <ConfirmDialog @bind-IsOpen="rejectOpen" Title="Reject this request?" Message="The tenant will be notified with your reason. You can reopen the request later." ConfirmText="Reject request" Danger="true"
+                   RequireReason="true" ReasonLabel="Reason for the tenant" ReasonPlaceholder="e.g. This is covered in the Tenant Maintenance Handbook §4…" OnConfirm="RejectAsync" />
+    <ConfirmDialog @bind-IsOpen="reopenOpen" Title="Reopen this request?" Message="The current work order will be closed and the request returns to the queue for reassignment." ConfirmText="Reopen"
+                   RequireReason="true" ReasonLabel="What still needs doing?" OnConfirm="ReopenAsync" />
+    <ConfirmDialog @bind-IsOpen="approveOpen" Title="Approve completed work?" Message="This closes the request and notifies the tenant and the worker that the repair is signed off." ConfirmText="Approve & close" OnConfirm="ApproveAsync" />
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private MaintenanceRequestDetailDto? detail;
+    private string? error, summary;
+    private bool busy, summarising, assignOpen, rejectOpen, reopenOpen, approveOpen;
+    private readonly AddNoteRequest note = new() { IsInternal = true };
+
+    private RequestStatus? ReachedStatus => detail?.Timeline.Where(t => RentCare.Domain.Workflow.MaintenanceWorkflow.HappyPath.Contains(t.Status))
+        .Select(t => t.Status).DefaultIfEmpty(RequestStatus.Submitted).Max();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Realtime.EventReceived -= OnRealtime;
+        Realtime.EventReceived += OnRealtime;
+        summary = null;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try { detail = await Requests.GetByIdAsync(Id); }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+    }
+
+    private void OnRealtime(RealtimeEvent e)
+    {
+        var id = e switch { WorkOrderStatusChangedEvent s => s.RequestId, RepairCompletedEvent c => c.RequestId, _ => Guid.Empty };
+        if (id == Id) InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+    }
+
+    private async Task Run(Func<Task<MaintenanceRequestDetailDto>> action, string success)
+    {
+        busy = true;
+        try { detail = await action(); Toasts.Success(success, detail.Summary.ReferenceNumber); }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+
+    private Task StartReview() => Run(() => Requests.StartReviewAsync(Id), "Marked as under review");
+
+    private async Task AssignAsync(AssignWorkerRequest req)
+    {
+        detail = await Requests.AssignAsync(Id, req);
+        Toasts.Success($"Assigned to {detail.WorkOrder?.WorkerName}", "The worker and tenant have been notified.");
+    }
+
+    private async Task RejectAsync(string reason) { await Run(() => Requests.RejectAsync(Id, reason), "Request rejected"); rejectOpen = false; }
+    private async Task ReopenAsync(string reason) { await Run(() => Requests.ReopenAsync(Id, reason), "Request reopened"); reopenOpen = false; }
+    private async Task ApproveAsync(string _) { await Run(() => Requests.ApproveAsync(Id, null), "Work approved — request closed"); approveOpen = false; }
+
+    private async Task ChangePriority(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<Priority>(e.Value?.ToString(), out var p)) await Run(() => Requests.UpdatePriorityAsync(Id, p), $"Priority set to {p}");
+    }
+
+    private async Task AddNote()
+    {
+        busy = true;
+        try
+        {
+            detail = await Requests.AddNoteAsync(Id, note);
+            Toasts.Success(note.IsInternal ? "Internal note added" : "Message sent to tenant");
+            note.Body = "";
+        }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+
+    private async Task Summarise()
+    {
+        summarising = true;
+        try { summary = await AI.SummariseRequestAsync(Id); }
+        catch (Exception ex) { summary = ErrorText.From(ex); }
+        finally { summarising = false; }
+    }
+
+    public void Dispose() => Realtime.EventReceived -= OnRealtime;
+}

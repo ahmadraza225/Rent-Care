@@ -1,0 +1,107 @@
+@inject IWorkerService Workers
+@* Assign / reassign a worker. Workers are ranked by specialisation match, availability and current load. *@
+<Modal IsOpen="IsOpen" IsOpenChanged="IsOpenChanged" Title="@(IsReassign ? "Reassign work order" : "Assign a maintenance worker")" Subtitle="@Subtitle" Size="lg">
+    <ChildContent>
+        <EditForm Model="model" OnValidSubmit="SubmitAsync" id="assign-form" FormName="assign">
+            <DataAnnotationsValidator />
+            <div class="stack">
+                @if (error is not null) {<div class="alert alert-danger"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+                <div class="field">
+                    <span class="field-label">Worker<span class="req">*</span></span>
+                    @if (workers is null) { <LoadingState Rows="3" Variant="rows" /> }
+                    else
+                    {
+                        <div class="card" style="max-height:290px;overflow-y:auto">
+                            @foreach (var w in workers)
+                            {
+                                var match = w.Specialisations.Contains(Category);
+                                var off = w.Availability == WorkerAvailability.OffDuty;
+                                <label class="list-item" style="cursor:@(off ? "not-allowed" : "pointer");align-items:center;@(model.WorkerId == w.Id ? "background:var(--rc-accent-soft)" : "");@(off ? "opacity:.55" : "")">
+                                    <input type="radio" name="worker" checked="@(model.WorkerId == w.Id)" disabled="@off" @onchange="() => model.WorkerId = w.Id" style="accent-color:var(--rc-accent)" />
+                                    <Avatar Name="@w.FullName" Size="sm" />
+                                    <div class="grow">
+                                        <div class="row"><span class="strong">@w.FullName</span>@if (match) {<Badge Tone="blue">@Display.Label(Category) specialist</Badge>}</div>
+                                        <div class="xs subtle">@(w.CompanyName ?? "Independent") · @string.Join(", ", w.Specialisations.Select(Display.Label)) · ★ @w.Rating.ToString("0.0")</div>
+                                    </div>
+                                    <div style="width:120px">
+                                        <div class="xs subtle right">@w.ActiveJobs / @w.MaxConcurrentJobs active</div>
+                                        <Meter Value="w.Utilisation" />
+                                    </div>
+                                    <Badge Tone="@Tones.For(w.Availability)" Dot="true">@Display.Label(w.Availability)</Badge>
+                                </label>
+                            }
+                        </div>
+                    }
+                    <ValidationMessage For="() => model.WorkerId" />
+                </div>
+                <div class="form-grid">
+                    <FormField Label="Visit date" For="visit-date" Hint="Optional — the worker can also propose a time.">
+                        <input id="visit-date" type="date" class="input" @bind="date" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </FormField>
+                    <FormField Label="Time" For="visit-time">
+                        <input id="visit-time" type="time" class="input" @bind="time" step="900" />
+                    </FormField>
+                    <FormField Label="Estimated hours" For="est">
+                        <InputNumber id="est" class="input" @bind-Value="model.EstimatedHours" step="0.25" />
+                        <ValidationMessage For="() => model.EstimatedHours" />
+                    </FormField>
+                    <div></div>
+                    <FormField Label="Instructions for the worker" For="instr" Class="span-2">
+                        <InputTextArea id="instr" class="textarea" rows="3" @bind-Value="model.Instructions" placeholder="Access notes, parts to bring, tenant preferences…" />
+                    </FormField>
+                </div>
+                @if (date is not null && time is null) {<span class="validation-message">Choose a time for the visit, or clear the date.</span>}
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="() => IsOpenChanged.InvokeAsync(false)">Cancel</button>
+        <button class="btn btn-primary" type="submit" form="assign-form" disabled="@busy">@if (busy) {<span class="spinner"></span>}<Icon Name="hardhat" Size="16" />@(IsReassign ? "Reassign" : "Assign worker")</button>
+    </Footer>
+</Modal>
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public MaintenanceCategory Category { get; set; }
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public bool IsReassign { get; set; }
+    [Parameter] public Func<AssignWorkerRequest, Task>? OnAssign { get; set; }
+
+    private AssignWorkerRequest model = new();
+    private IReadOnlyList<WorkerDto>? workers;
+    private DateTime? date;
+    private TimeOnly? time;
+    private bool busy, wasOpen;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsOpen && !wasOpen)
+        {
+            model = new AssignWorkerRequest { EstimatedHours = 1.5m };
+            date = DateTime.Today.AddDays(1); time = new TimeOnly(10, 0); error = null; workers = null;
+            wasOpen = true;
+            try
+            {
+                workers = await Workers.SuggestForCategoryAsync(Category);
+                model.WorkerId = workers.FirstOrDefault(w => w.Availability != WorkerAvailability.OffDuty)?.Id;
+            }
+            catch (Exception ex) { error = ErrorText.From(ex); workers = []; }
+        }
+        else if (!IsOpen) wasOpen = false;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (date is not null && time is null) return;
+        model.ScheduledFor = date is { } d && time is { } t ? new DateTimeOffset(d.Date + t.ToTimeSpan()) : null;
+        busy = true; error = null;
+        try
+        {
+            if (OnAssign is not null) await OnAssign(model);
+            await IsOpenChanged.InvokeAsync(false);
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+}

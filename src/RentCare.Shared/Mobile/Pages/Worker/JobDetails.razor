@@ -1,0 +1,217 @@
+@page "/worker/jobs/{Id:guid}"
+@inject IWorkOrderService WorkOrders
+@inject ToastService Toasts
+@inject IServiceProvider Services
+
+<PageTitle>@(job?.ReferenceNumber ?? "Job") · RentCare</PageTitle>
+<MAppBar Title="@(job?.ReferenceNumber ?? "Job details")" BackHref="worker/jobs" />
+<div class="m-content">
+    @if (error is not null && job is null) { <ErrorState Message="@error" OnRetry="LoadAsync" /> }
+    else if (job is null) { <LoadingState /> }
+    else
+    {
+        <div class="m-detail-head">
+            <div class="row-between"><WorkOrderBadge Status="job.Status" /><PriorityBadge Priority="job.Priority" /></div>
+            <div class="title">@job.Title</div>
+            <div class="small muted row" style="gap:6px"><Icon Name="@Icon.ForCategory(job.Category)" Size="14" />@Display.Label(job.Category) · assigned @Display.Relative(job.AssignedAt)</div>
+        </div>
+
+        @if (job.Status == WorkOrderStatus.Pending)
+        {
+            <div class="alert alert-info"><Icon Name="info" Size="16" /><span>New assignment. Accept the job to add it to your schedule, or decline it so the manager can reassign.</span></div>
+        }
+        else if (job.Status == WorkOrderStatus.Completed)
+        {
+            <div class="alert alert-success"><Icon Name="check-circle" Size="16" /><span>Marked complete. Waiting for the property manager to approve the work.</span></div>
+        }
+        else if (job.Status == WorkOrderStatus.Closed)
+        {
+            <div class="alert alert-success"><Icon Name="shield" Size="16" /><span>Approved and closed by the property manager.</span></div>
+        }
+
+        <div class="m-section-title"><span>Location &amp; access</span></div>
+        <div class="m-card">
+            <div class="m-row"><span class="li-icon"><Icon Name="pin" Size="16" /></span><div class="grow"><div class="m-title">@job.PropertyName · Unit @job.UnitNumber</div><div class="m-sub">@job.PropertyAddress</div></div></div>
+            <div class="m-row"><Avatar Name="@job.TenantName" Size="sm" /><div class="grow"><div class="m-title">@job.TenantName</div><div class="m-sub">Tenant</div></div>
+                @if (job.TenantPhone is { } ph) {<a class="btn btn-sm" href="@($"tel:{ph.Replace(" ", "")}")"><Icon Name="phone" Size="15" />Call</a>}</div>
+            <div class="m-row"><span class="li-icon"><Icon Name="key" Size="16" /></span><div class="grow"><div class="m-sub">Access</div><div class="small">@(job.AccessInstructions ?? "No instructions")</div><div class="xs subtle">@(job.PermissionToEnter ? "Tenant allows entry when not home" : "Tenant must be present")</div></div></div>
+            <div class="m-row"><span class="li-icon"><Icon Name="calendar" Size="16" /></span><div class="grow"><div class="m-sub">Visit</div><div class="m-title">@(job.ScheduledFor is { } s ? s.LocalDateTime.ToString("dddd d MMM, HH:mm") : "Not scheduled")</div></div>
+                @if (job.IsActive) {<button class="btn btn-sm" @onclick="OpenSchedule"><Icon Name="edit" Size="14" />@(job.ScheduledFor is null ? "Schedule" : "Change")</button>}</div>
+        </div>
+
+        <div class="m-section-title"><span>Problem reported</span></div>
+        <div class="m-card m-card-body stack-sm">
+            <p style="white-space:pre-wrap">@job.Description</p>
+            @if (!string.IsNullOrWhiteSpace(job.ManagerInstructions)) {<div class="alert alert-info"><Icon Name="note" Size="16" /><span><strong>From the manager:</strong> @job.ManagerInstructions</span></div>}
+            <PhotoGrid Photos="job.IssuePhotos.ToList()" EmptyText="No photos from the tenant." MinSize="96" />
+        </div>
+
+        <div class="m-section-title"><span>Before &amp; after photos</span></div>
+        <div class="m-card m-card-body stack-sm">
+            <PhotoGrid Photos="job.BeforePhotos.Concat(job.AfterPhotos).ToList()" ShowKind="true" EmptyText="No repair photos yet." MinSize="96" />
+            @if (job.Status is WorkOrderStatus.Accepted or WorkOrderStatus.InProgress)
+            {
+                <div class="row">
+                    <button class="btn btn-sm grow" @onclick="() => OpenPhotos(AttachmentKind.BeforePhoto)"><Icon Name="camera" Size="15" />Before photos</button>
+                    <button class="btn btn-sm grow" @onclick="() => OpenPhotos(AttachmentKind.AfterPhoto)" disabled="@(job.Status != WorkOrderStatus.InProgress)"><Icon Name="camera" Size="15" />After photos</button>
+                </div>
+            }
+        </div>
+
+        <div class="m-section-title"><span>Repair notes &amp; updates</span></div>
+        <div class="m-card m-card-body stack">
+            @if (job.IsActive || job.Status == WorkOrderStatus.Completed)
+            {
+                <div class="composer">
+                    <input class="input" placeholder="Add a repair note…" @bind="note" @bind:event="oninput" maxlength="1000" aria-label="Repair note" />
+                    <button class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(note) || note.Trim().Length < 3)" @onclick="AddNote" aria-label="Add note"><Icon Name="send" Size="16" /></button>
+                </div>
+            }
+            @if (job.Updates.Count == 0) {<p class="small subtle">No updates yet.</p>}
+            @foreach (var u in job.Updates)
+            {
+                <div class="row" style="align-items:flex-start"><span class="li-icon" style="width:28px;height:28px"><Icon Name="@UpdateIcon(u.Type)" Size="14" /></span>
+                    <div class="grow"><div class="small">@u.Message</div><div class="xs subtle">@u.AuthorName · @u.CreatedAt.LocalDateTime.ToString("d MMM, HH:mm")</div></div></div>
+            }
+        </div>
+        @if (job.CompletionSummary is not null)
+        {
+            <div class="m-card m-card-body"><div class="small strong">Completion summary</div><p class="small mt-4">@job.CompletionSummary</p>@if (job.ActualHours is { } h) {<p class="xs subtle mt-4">@h.ToString("0.##") hours on site</p>}</div>
+        }
+
+        @if (job.Status is WorkOrderStatus.Pending or WorkOrderStatus.Accepted or WorkOrderStatus.InProgress)
+        {
+            <div class="m-actionbar">
+                @switch (job.Status)
+                {
+                    case WorkOrderStatus.Pending:
+                        <button class="btn btn-danger" @onclick="() => declineOpen = true" disabled="@busy">Decline</button>
+                        <button class="btn btn-primary" @onclick="AcceptAsync" disabled="@busy">@if (busy) {<span class="spinner"></span>}<Icon Name="check" Size="17" />Accept job</button>
+                        break;
+                    case WorkOrderStatus.Accepted:
+                        <button class="btn" @onclick="() => declineOpen = true" disabled="@busy">Decline</button>
+                        <button class="btn btn-primary" @onclick="StartAsync" disabled="@busy">@if (busy) {<span class="spinner"></span>}<Icon Name="play" Size="16" />Start work</button>
+                        break;
+                    case WorkOrderStatus.InProgress:
+                        <button class="btn btn-success" @onclick="OpenComplete" disabled="@busy"><Icon Name="check-circle" Size="17" />Mark job completed</button>
+                        break;
+                }
+            </div>
+        }
+
+        <ConfirmDialog @bind-IsOpen="declineOpen" Title="Decline this job?" Message="The property manager will be asked to reassign it." ConfirmText="Decline job" Danger="true" RequireReason="true" ReasonLabel="Reason" ReasonPlaceholder="e.g. Requires a gas-safe engineer / not available this week" OnConfirm="DeclineAsync" />
+
+        <Modal @bind-IsOpen="scheduleOpen" Title="Schedule visit" Subtitle="The tenant is notified of the new time.">
+            <ChildContent>
+                <EditForm Model="schedule" OnValidSubmit="ScheduleAsync" id="sched-form" FormName="m-sched">
+                    <DataAnnotationsValidator />
+                    <div class="stack">
+                        <div class="form-grid" style="grid-template-columns:1fr 1fr">
+                            <FormField Label="Date" Required="true"><InputDate class="input" @bind-Value="schedule.Date" min="@DateTime.Today.ToString("yyyy-MM-dd")" /><ValidationMessage For="() => schedule.Date" /></FormField>
+                            <FormField Label="Time" Required="true"><input type="time" class="input" step="900" value="@schedule.Time?.ToString("HH:mm")" @onchange="SetTime" /><ValidationMessage For="() => schedule.Time" /></FormField>
+                        </div>
+                        <FormField Label="Note for the tenant"><InputText class="input" @bind-Value="schedule.Note" placeholder="Optional" /></FormField>
+                    </div>
+                </EditForm>
+            </ChildContent>
+            <Footer><button class="btn" @onclick="() => scheduleOpen = false">Cancel</button><button class="btn btn-primary" type="submit" form="sched-form" disabled="@busy">Save visit</button></Footer>
+        </Modal>
+
+        <Modal @bind-IsOpen="photosOpen" Title="@(photoKind == AttachmentKind.BeforePhoto ? "Upload before photos" : "Upload after photos")">
+            <ChildContent><PhotoPicker @bind-Files="photoFiles" Label="Take or choose photos" /></ChildContent>
+            <Footer><button class="btn" @onclick="() => photosOpen = false">Cancel</button><button class="btn btn-primary" disabled="@(photoFiles.Count == 0 || busy)" @onclick="UploadAsync">@if (busy) {<span class="spinner"></span>}Upload @photoFiles.Count</button></Footer>
+        </Modal>
+
+        <Modal @bind-IsOpen="completeOpen" Title="Complete job" Subtitle="The manager reviews your photos and summary before closing the request.">
+            <ChildContent>
+                @if (!job.AfterPhotos.Any()) {<div class="alert alert-warn mb-12"><Icon Name="camera" Size="16" /><span>Upload at least one <strong>after</strong> photo before completing.</span></div>}
+                <EditForm Model="complete" OnValidSubmit="CompleteAsync" id="complete-form" FormName="m-complete">
+                    <DataAnnotationsValidator />
+                    <div class="stack">
+                        <FormField Label="Work carried out" Required="true"><InputTextArea class="textarea" rows="4" @bind-Value="complete.Summary" placeholder="What did you fix, which parts were used, anything the tenant should know?" /><ValidationMessage For="() => complete.Summary" /></FormField>
+                        <FormField Label="Hours on site"><InputNumber class="input" @bind-Value="complete.ActualHours" step="0.25" /><ValidationMessage For="() => complete.ActualHours" /></FormField>
+                    </div>
+                </EditForm>
+            </ChildContent>
+            <Footer><button class="btn" @onclick="() => completeOpen = false">Cancel</button><button class="btn btn-success" type="submit" form="complete-form" disabled="@busy">@if (busy) {<span class="spinner"></span>}Submit completion</button></Footer>
+        </Modal>
+    }
+</div>
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private WorkOrderDto? job;
+    private string? error;
+    private string note = "";
+    private bool busy, declineOpen, scheduleOpen, photosOpen, completeOpen;
+    private AttachmentKind photoKind;
+    private List<UploadFile> photoFiles = new();
+    private ScheduleVisitRequest schedule = new();
+    private CompleteWorkRequest complete = new();
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private static string UpdateIcon(WorkUpdateType t) => t switch
+    {
+        WorkUpdateType.Photo => "camera", WorkUpdateType.Schedule => "calendar", WorkUpdateType.Note => "note", _ => "wrench"
+    };
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        try { job = await WorkOrders.GetByIdAsync(Id); }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+    }
+
+    private async Task<bool> Run(Func<Task<WorkOrderDto>> action, string success)
+    {
+        busy = true;
+        try { job = await action(); Toasts.Success(success, job.ReferenceNumber); return true; }
+        catch (Exception ex) { Toasts.Error(ex); return false; }
+        finally { busy = false; }
+    }
+
+    private Task AcceptAsync() => Run(() => WorkOrders.AcceptAsync(Id), "Job accepted");
+    private Task StartAsync() => Run(() => WorkOrders.StartAsync(Id), "Work started — status is now In progress");
+    private async Task DeclineAsync(string reason) { await Run(() => WorkOrders.DeclineAsync(Id, reason), "Job declined"); declineOpen = false; }
+
+    private void SetTime(ChangeEventArgs e) => schedule.Time = TimeOnly.TryParse(e.Value?.ToString(), out var t) ? t : null;
+
+    private void OpenSchedule()
+    {
+        var s = job!.ScheduledFor?.LocalDateTime ?? DateTime.Today.AddDays(1).AddHours(10);
+        schedule = new ScheduleVisitRequest { Date = DateOnly.FromDateTime(s), Time = TimeOnly.FromDateTime(s) };
+        scheduleOpen = true;
+    }
+
+    private async Task ScheduleAsync() { if (await Run(() => WorkOrders.ScheduleAsync(Id, schedule), "Visit scheduled")) scheduleOpen = false; }
+
+    private void OpenPhotos(AttachmentKind kind) { photoKind = kind; photoFiles = new(); photosOpen = true; }
+
+    private async Task UploadAsync()
+    {
+        var count = photoFiles.Count;
+        if (await Run(() => WorkOrders.UploadPhotosAsync(Id, photoKind, photoFiles.ToList()), $"{count} photo(s) uploaded")) photosOpen = false;
+    }
+
+    private async Task AddNote()
+    {
+        var text = note.Trim();
+        busy = true;
+        try { job = await WorkOrders.AddUpdateAsync(Id, text); note = ""; Toasts.Success("Note added"); }
+        catch (RentCareException ex) when (ex.Code == "network_error" && Services.GetService(typeof(IOfflineNoteQueue)) is IOfflineNoteQueue queue)
+        {
+            await queue.QueueWorkOrderNoteAsync(Id, text);
+            note = "";
+            Toasts.Info("Saved offline", "Your note will be sent when you're back online.");
+        }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+
+    private void OpenComplete() { complete = new CompleteWorkRequest { ActualHours = job?.EstimatedHours }; completeOpen = true; }
+
+    private async Task CompleteAsync()
+    {
+        if (await Run(() => WorkOrders.CompleteAsync(Id, complete), "Job completed — sent for approval")) completeOpen = false;
+    }
+}

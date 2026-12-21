@@ -1,0 +1,18 @@
+@page "/assistant"
+@inject IAuthService Auth
+<PageTitle>AI assistant · RentCare</PageTitle>
+<MAppBar Title="Maintenance assistant" BackHref="@(Auth.CurrentUser?.Role == UserRole.Worker ? "more" : "tenant")" />
+<div class="m-content">
+    @if (Auth.CurrentUser?.Role == UserRole.Worker)
+    {
+        <AssistantChat Suggestions="WorkerSuggestions" />
+    }
+    else
+    {
+        <AssistantChat Suggestions="TenantSuggestions" />
+    }
+</div>
+@code {
+    private static readonly IReadOnlyList<string> WorkerSuggestions = ["What must I do before closing a job?", "How fast must I accept an emergency job?", "What do I do if I smell gas?"];
+    private static readonly IReadOnlyList<string> TenantSuggestions = ["What counts as an emergency?", "My radiator is cold at the top", "What am I responsible for?", "How do I report mould?"];
+}

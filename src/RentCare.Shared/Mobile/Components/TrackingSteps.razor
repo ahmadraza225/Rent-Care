@@ -1,0 +1,41 @@
+@using RentCare.Domain.Workflow
+@* Vertical repair-tracking timeline for mobile: each happy-path step with the time it happened. *@
+@{
+    var path = MaintenanceWorkflow.HappyPath;
+    var reachedTimes = Timeline.GroupBy(t => t.Status).ToDictionary(g => g.Key, g => g.Max(x => x.OccurredAt));
+    var halted = Status is RequestStatus.Rejected or RequestStatus.Reopened;
+    var furthest = Timeline.Where(t => path.Contains(t.Status)).Select(t => Array.IndexOf(path, t.Status)).DefaultIfEmpty(0).Max();
+    var current = halted ? furthest : Array.IndexOf(path, Status);
+}
+<ol class="timeline">
+    @for (var i = 0; i < path.Length; i++)
+    {
+        var s = path[i];
+        var done = i < current || (i == current && Status == RequestStatus.Approved);
+        var isCurrent = i == current && !done;
+        <li style="@(done || isCurrent ? "" : "opacity:.5")">
+            <span class="t-dot" style="@(done ? "background:var(--rc-accent);color:#fff" : isCurrent ? "background:var(--rc-accent-soft);color:var(--rc-accent);box-shadow:0 0 0 3px var(--rc-accent-ring)" : "")">
+                @if (done) {<Icon Name="check" Size="12" Stroke="3" />} else {<Icon Name="@StatusTimeline.IconFor(s)" Size="11" />}
+            </span>
+            <div class="t-title">@Label(s)</div>
+            <div class="t-meta">@(reachedTimes.TryGetValue(s, out var at) ? at.LocalDateTime.ToString("ddd d MMM, HH:mm") : isCurrent ? "In progress" : "Pending")</div>
+            @if (isCurrent) {<div class="t-note">@Display.TenantExplanation(Status)</div>}
+        </li>
+    }
+</ol>
+@if (halted) {<div class="alert @(Status == RequestStatus.Rejected ? "alert-danger" : "alert-warn") mt-12"><Icon Name="info" Size="16" /><span>@Display.TenantExplanation(Status)</span></div>}
+@code {
+    [Parameter] public RequestStatus Status { get; set; }
+    [Parameter] public IReadOnlyList<TimelineEntryDto> Timeline { get; set; } = [];
+    private static string Label(RequestStatus s) => s switch
+    {
+        RequestStatus.Submitted => "Request submitted",
+        RequestStatus.UnderReview => "Reviewed by manager",
+        RequestStatus.Assigned => "Technician assigned",
+        RequestStatus.Accepted => "Visit confirmed",
+        RequestStatus.InProgress => "Repair in progress",
+        RequestStatus.Completed => "Repair completed",
+        RequestStatus.Approved => "Signed off & closed",
+        _ => Display.Label(s)
+    };
+}

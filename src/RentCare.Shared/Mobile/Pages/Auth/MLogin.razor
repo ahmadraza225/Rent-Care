@@ -1,0 +1,58 @@
+@page "/login"
+@inject IAuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Sign in · RentCare</PageTitle>
+<div class="m-auth">
+    <div class="m-auth-head">
+        <span class="brand-mark" style="width:40px;height:40px;border-radius:10px"><Icon Name="home" Size="20" Stroke="2.3" /></span>
+        <h1>Welcome to RentCare</h1>
+        <p>Report repairs, track progress and manage your maintenance jobs.</p>
+    </div>
+    <div class="m-auth-body">
+        <EditForm Model="model" OnValidSubmit="SubmitAsync" FormName="m-login">
+            <DataAnnotationsValidator />
+            <div class="stack">
+                @if (error is not null) {<div class="alert alert-danger"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+                <FormField Label="Email" For="m-email"><InputText id="m-email" class="input" type="email" autocomplete="username" @bind-Value="model.Email" placeholder="you@example.com" /><ValidationMessage For="() => model.Email" /></FormField>
+                <FormField Label="Password" For="m-pass"><InputText id="m-pass" class="input" type="password" autocomplete="current-password" @bind-Value="model.Password" /><ValidationMessage For="() => model.Password" /></FormField>
+                <div class="row-between"><label class="check"><InputCheckbox @bind-Value="model.RememberMe" />Stay signed in</label><a href="forgot-password">Forgot password?</a></div>
+                <button class="btn btn-primary btn-block" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}Sign in</button>
+                <div class="center small muted">New tenant? <a href="register">Create an account</a></div>
+            </div>
+        </EditForm>
+        @if (Auth.DemoAccounts.Count > 0)
+        {
+            <div class="demo-accounts">
+                <div class="da-head"><span>Demo accounts</span><span class="mono">Demo@123</span></div>
+                @foreach (var a in Auth.DemoAccounts.Where(a => a.Role is UserRole.Tenant or UserRole.Worker))
+                {
+                    <button type="button" @onclick="() => QuickAsync(a.Email)">
+                        <Avatar Name="@a.Label" Size="sm" />
+                        <span class="grow"><span class="strong">@a.Label</span><br /><span class="small subtle">@a.Email</span></span>
+                        <Icon Name="arrow-right" Size="16" Class="subtle" />
+                    </button>
+                }
+            </div>
+        }
+    </div>
+</div>
+@code {
+    private readonly LoginRequest model = new();
+    private bool busy;
+    private string? error;
+
+    protected override void OnInitialized() { if (Auth.IsAuthenticated) Go(); }
+
+    private Task QuickAsync(string email) { model.Email = email; model.Password = "Demo@123"; return SubmitAsync(); }
+
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        try { await Auth.LoginAsync(model); Go(); }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+
+    private void Go() => Nav.NavigateTo(Auth.CurrentUser?.Role switch { UserRole.Tenant => "tenant", UserRole.Worker => "worker", _ => "" });
+}

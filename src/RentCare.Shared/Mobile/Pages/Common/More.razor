@@ -1,0 +1,34 @@
+@page "/more"
+@inject IAuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>More · RentCare</PageTitle>
+<MAppBar Title="More" />
+<div class="m-content">
+    @if (Auth.CurrentUser is { } me)
+    {
+        <a class="m-card m-row" href="profile" style="color:inherit"><Avatar Name="@me.FullName" Size="lg" /><div class="grow"><div class="m-title">@me.FullName</div><div class="m-sub">@me.Email · @Display.Label(me.Role)</div></div><Icon Name="chevron-right" Size="18" Class="chev" /></a>
+        <div class="m-card">
+            @if (me.Role == UserRole.Tenant)
+            {
+                <MoreRow Href="tenant/home" Icon="door" Label="My property" />
+                <MoreRow Href="tenant/requests" Icon="clipboard" Label="Maintenance requests" />
+                <MoreRow Href="tenant/announcements" Icon="megaphone" Label="Announcements" />
+                <MoreRow Href="tenant/documents" Icon="file" Label="Documents" />
+            }
+            else
+            {
+                <MoreRow Href="worker/jobs" Icon="wrench" Label="Assigned jobs" />
+                <MoreRow Href="worker/schedule" Icon="calendar" Label="Schedule" />
+                <MoreRow Href="worker/history" Icon="history" Label="Job history" />
+            }
+            <MoreRow Href="assistant" Icon="sparkles" Label="AI maintenance assistant" />
+            <MoreRow Href="notifications" Icon="bell" Label="Notifications" />
+            <MoreRow Href="profile" Icon="settings" Label="Profile & settings" />
+        </div>
+        <button class="btn btn-danger btn-block" @onclick="SignOut"><Icon Name="logout" Size="16" />Sign out</button>
+    }
+</div>
+@code {
+    private async Task SignOut() { await Auth.LogoutAsync(); Nav.NavigateTo("login"); }
+}

@@ -1,0 +1,121 @@
+@page "/tenants"
+@inject ITenantService Tenants
+@inject IPropertyService Properties
+@inject IMaintenanceRequestService Requests
+@inject ToastService Toasts
+
+<PageTitle>Tenants · RentCare</PageTitle>
+<PageHeader Title="Tenants" Subtitle="Residents, their homes and lease details.">
+    <Actions><button class="btn btn-primary" @onclick="Add"><Icon Name="plus" Size="16" />Add tenant</button></Actions>
+</PageHeader>
+
+<div class="card">
+    <div class="filter-bar">
+        <SearchInput Value="@search" ValueChanged="SetSearch" Placeholder="Search name, email or unit" />
+        <select class="select" value="@propertyId" @onchange="SetProperty" aria-label="Property"><option value="">All properties</option>@foreach (var p in properties) {<option value="@p.Id">@p.Name</option>}</select>
+        <span class="filter-summary">@(loader?.Value?.Count ?? 0) tenants</span>
+    </div>
+    <Loadable T="IReadOnlyList<TenantDto>" @ref="loader" Load="ct => Tenants.GetAllAsync(search, ParsedProperty, ct)" IsEmpty="l => l.Count == 0">
+        <Empty><EmptyState Icon="users" Title="No tenants found" Message="Try another search or add a tenant." /></Empty>
+        <ChildContent>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th>Tenant</th><th>Home</th><th>Lease</th><th class="num">Rent</th><th class="num">Requests</th><th>Contact</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var t in context.Take(limit))
+                        {
+                            <tr class="clickable" @onclick="() => Open(t)">
+                                <td><Person Name="@t.FullName" Sub="@t.Email" /></td>
+                                <td>@if (t.HasActiveTenancy) {<div class="small">@t.PropertyName</div><div class="cell-sub">Unit @t.UnitNumber</div>} else {<Badge Tone="slate">No active tenancy</Badge>}</td>
+                                <td class="small">@if (t.LeaseStart is { } s) {<span>@s.ToString("MMM yyyy") – @(t.LeaseEnd?.ToString("MMM yyyy") ?? "rolling")</span>}
+                                    @if (t.LeaseEnd is { } e && e < DateOnly.FromDateTime(DateTime.Today).AddDays(60) && e >= DateOnly.FromDateTime(DateTime.Today)) {<div><Badge Tone="amber">Ends soon</Badge></div>}</td>
+                                <td class="num">@(t.MonthlyRent is { } r ? $"£{r:N0}" : "—")</td>
+                                <td class="num">@if (t.OpenRequests > 0) {<Badge Tone="blue">@t.OpenRequests open</Badge>} <span class="subtle small">@t.TotalRequests total</span></td>
+                                <td class="small">@t.Phone</td>
+                                <td class="actions-cell"><button class="btn btn-sm btn-ghost" @onclick:stopPropagation="true" @onclick="() => Edit(t)"><Icon Name="edit" Size="14" />Edit</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (context.Count > limit) {<div class="pagination"><span>Showing @limit of @context.Count</span><button class="btn btn-sm" @onclick="() => limit += 25">Show more</button></div>}
+        </ChildContent>
+    </Loadable>
+</div>
+
+<TenantFormDialog @bind-IsOpen="formOpen" Existing="editing" OnSaved="Saved" />
+
+<Modal @bind-IsOpen="detailOpen" Title="@(selected?.FullName ?? "")" Subtitle="@selected?.Email" Size="lg">
+    <ChildContent>
+        @if (selected is not null)
+        {
+            <div class="grid grid-2">
+                <dl class="dl" style="grid-template-columns:110px 1fr">
+                    <dt>Property</dt><dd>@(selected.PropertyName ?? "—")</dd>
+                    <dt>Unit</dt><dd>@(selected.UnitNumber ?? "—")</dd>
+                    <dt>Lease</dt><dd>@selected.LeaseStart?.ToString("d MMM yyyy") – @selected.LeaseEnd?.ToString("d MMM yyyy")</dd>
+                    <dt>Rent</dt><dd>@(selected.MonthlyRent is { } r ? $"£{r:N0} / month" : "—")</dd>
+                </dl>
+                <dl class="dl" style="grid-template-columns:110px 1fr">
+                    <dt>Phone</dt><dd>@(selected.Phone ?? "—")</dd>
+                    <dt>Emergency</dt><dd>@(selected.EmergencyContactName ?? "—") @selected.EmergencyContactPhone</dd>
+                    <dt>Requests</dt><dd>@selected.OpenRequests open · @selected.TotalRequests total</dd>
+                </dl>
+            </div>
+            <h3 class="mt-16 mb-8">Maintenance history</h3>
+            @if (history is null) { <LoadingState Rows="3" Variant="rows" /> }
+            else if (history.Count == 0) { <p class="subtle small">No maintenance requests yet.</p> }
+            else
+            {
+                <div class="card list">@foreach (var h in history) {<a class="list-item" href="@($"maintenance/{h.Id}")"><div class="grow"><div class="li-title small">@h.Title</div><div class="li-sub"><span class="mono">@h.ReferenceNumber</span> · @h.CreatedAt.LocalDateTime.ToString("d MMM yyyy")</div></div><StatusBadge Status="h.Status" /></a>}</div>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        @if (selected?.HasActiveTenancy == true) {<button class="btn btn-danger" @onclick="() => endOpen = true"><Icon Name="logout" Size="15" />End tenancy</button>}
+        <button class="btn" @onclick="() => { detailOpen = false; Edit(selected!); }"><Icon Name="edit" Size="15" />Edit</button>
+    </Footer>
+</Modal>
+<ConfirmDialog @bind-IsOpen="endOpen" Title="End this tenancy?" Message="@($"{selected?.FullName}'s tenancy at {selected?.PropertyName} {selected?.UnitNumber} will end today and the unit becomes vacant.")" ConfirmText="End tenancy" Danger="true" OnConfirm="EndTenancy" />
+
+@code {
+    private Loadable<IReadOnlyList<TenantDto>>? loader;
+    private IReadOnlyList<PropertyDto> properties = [];
+    private IReadOnlyList<MaintenanceRequestSummaryDto>? history;
+    private string? search, propertyId;
+    private int limit = 25;
+    private bool formOpen, detailOpen, endOpen;
+    private TenantDto? editing, selected;
+    private Guid? ParsedProperty => Guid.TryParse(propertyId, out var g) ? g : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { properties = await Properties.GetAllAsync(); } catch { }
+    }
+
+    private async Task SetSearch(string? s) { search = s; if (loader is not null) await loader.Reload(); }
+    private async Task SetProperty(ChangeEventArgs e) { propertyId = e.Value?.ToString(); if (loader is not null) await loader.Reload(); }
+    private void Add() { editing = null; formOpen = true; }
+    private void Edit(TenantDto t) { editing = t; formOpen = true; }
+
+    private async Task Open(TenantDto t)
+    {
+        selected = t; history = null; detailOpen = true;
+        try { history = (await Requests.QueryAsync(new MaintenanceQuery { TenantId = t.Id, PageSize = 20 })).Items; }
+        catch { history = []; }
+    }
+
+    private async Task Saved(TenantDto t) { Toasts.Success(editing is null ? "Tenant added" : "Tenant updated", t.FullName); if (loader is not null) await loader.Reload(); }
+
+    private async Task EndTenancy(string _)
+    {
+        try
+        {
+            await Tenants.EndTenancyAsync(selected!.Id, DateOnly.FromDateTime(DateTime.Today));
+            Toasts.Success("Tenancy ended", $"{selected.PropertyName} {selected.UnitNumber} is now vacant.");
+            endOpen = false; detailOpen = false;
+            if (loader is not null) await loader.Reload();
+        }
+        catch (Exception ex) { Toasts.Error(ex); endOpen = false; }
+    }
+}

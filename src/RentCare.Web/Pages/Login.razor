@@ -1,0 +1,98 @@
+@page "/login"
+@layout AuthLayout
+@inject IAuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Sign in · RentCare</PageTitle>
+<div class="auth-page">
+    <aside class="auth-aside">
+        <div class="row" style="color:#fff"><span class="brand-mark"><Icon Name="home" Size="17" Stroke="2.3" /></span><span class="brand-name">RentCare</span></div>
+        <div>
+            <h2>Every repair, from first report to final sign-off.</h2>
+            <p>RentCare connects tenants, property managers and maintenance teams in one workflow — with photos, schedules and a full audit trail.</p>
+            <div class="points">
+                <div><Icon Name="clipboard" Size="18" />Triage and assign requests in seconds</div>
+                <div><Icon Name="calendar" Size="18" />Schedule workers and track progress live</div>
+                <div><Icon Name="shield" Size="18" />Approve completed work with before/after photos</div>
+            </div>
+        </div>
+        <div class="small" style="color:#6f7f98">Smart Property Maintenance &amp; Tenant Management System</div>
+        <svg class="pattern" width="420" height="420" viewBox="0 0 420 420" fill="none" stroke="#fff" stroke-width="1.5">
+            @for (var i = 0; i < 7; i++) { <rect x="@(i * 30)" y="@(i * 30)" width="@(420 - i * 60)" height="@(420 - i * 60)" rx="8" /> }
+        </svg>
+    </aside>
+    <main class="auth-main">
+        <div class="auth-card">
+            <h1>Sign in to the manager dashboard</h1>
+            <p class="lead">Use your RentCare staff account.</p>
+            <EditForm Model="model" OnValidSubmit="SubmitAsync" FormName="login">
+                <DataAnnotationsValidator />
+                <div class="stack">
+                    @if (error is not null) {<div class="alert alert-danger"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+                    <FormField Label="Email" For="email">
+                        <InputText id="email" class="input" type="email" autocomplete="username" @bind-Value="model.Email" placeholder="you@company.com" />
+                        <ValidationMessage For="() => model.Email" />
+                    </FormField>
+                    <FormField Label="Password" For="password">
+                        <InputText id="password" class="input" type="password" autocomplete="current-password" @bind-Value="model.Password" />
+                        <ValidationMessage For="() => model.Password" />
+                    </FormField>
+                    <div class="row-between">
+                        <label class="check"><InputCheckbox @bind-Value="model.RememberMe" />Keep me signed in</label>
+                        <a href="forgot-password" class="small">Forgot password?</a>
+                    </div>
+                    <button class="btn btn-primary btn-lg btn-block" type="submit" disabled="@busy">
+                        @if (busy) {<span class="spinner"></span>}Sign in
+                    </button>
+                </div>
+            </EditForm>
+            @if (Auth.DemoAccounts.Count > 0)
+            {
+                <div class="demo-accounts">
+                    <div class="da-head"><span>Demo accounts</span><span>password <span class="mono">@DemoPassword</span></span></div>
+                    @foreach (var a in Auth.DemoAccounts)
+                    {
+                        <button type="button" @onclick="() => Fill(a.Email)">
+                            <Avatar Name="@a.Label" Size="sm" />
+                            <span class="grow"><span class="strong">@a.Label</span><br /><span class="small subtle">@a.Email</span></span>
+                            @if (a.Role is not (UserRole.Manager or UserRole.Admin)) {<Badge Tone="slate">mobile app</Badge>}
+                            <Icon Name="arrow-right" Size="15" Class="subtle" />
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    </main>
+</div>
+
+@code {
+    private const string DemoPassword = "Demo@123";
+    private readonly LoginRequest model = new();
+    private bool busy;
+    private string? error;
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Auth.IsAuthenticated) Nav.NavigateTo(ReturnUrl ?? "");
+    }
+
+    private void Fill(string email)
+    {
+        model.Email = email;
+        model.Password = DemoPassword;
+        error = null;
+    }
+
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        try
+        {
+            await Auth.LoginAsync(model);
+            Nav.NavigateTo(string.IsNullOrEmpty(ReturnUrl) || ReturnUrl.StartsWith("login") ? "" : ReturnUrl);
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+}

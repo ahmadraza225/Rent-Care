@@ -1,0 +1,73 @@
+<Modal IsOpen="IsOpen" IsOpenChanged="IsOpenChanged" Title="@(Existing is null ? "Add maintenance worker" : $"Edit {Existing.FullName}")" Size="lg">
+    <ChildContent>
+        <EditForm Model="model" OnValidSubmit="SubmitAsync" id="worker-form" FormName="worker">
+            <DataAnnotationsValidator />
+            @if (error is not null) {<div class="alert alert-danger mb-12"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+            <div class="form-grid">
+                <FormField Label="Full name" Required="true" For="w-name"><InputText id="w-name" class="input" @bind-Value="model.FullName" /><ValidationMessage For="() => model.FullName" /></FormField>
+                <FormField Label="Company" For="w-co" Hint="Leave empty for in-house staff"><InputText id="w-co" class="input" @bind-Value="model.CompanyName" /></FormField>
+                <FormField Label="Email" Required="true" For="w-email"><InputText id="w-email" type="email" class="input" @bind-Value="model.Email" /><ValidationMessage For="() => model.Email" /></FormField>
+                <FormField Label="Phone" Required="true" For="w-phone"><InputText id="w-phone" class="input" @bind-Value="model.Phone" /><ValidationMessage For="() => model.Phone" /></FormField>
+                <FormField Label="Specialisations" Required="true" Class="span-2">
+                    <div class="chip-select">
+                        @foreach (var c in Enum.GetValues<MaintenanceCategory>())
+                        {
+                            var on = model.Specialisations.Contains(c);
+                            <button type="button" class="chip @(on ? "selected" : "")" aria-pressed="@on" @onclick="() => Toggle(c)"><Icon Name="@Icon.ForCategory(c)" Size="14" />@Display.Label(c)</button>
+                        }
+                    </div>
+                    <ValidationMessage For="() => model.Specialisations" />
+                </FormField>
+                <FormField Label="Availability" For="w-av">
+                    <InputSelect id="w-av" class="select" @bind-Value="model.Availability">@foreach (var a in Enum.GetValues<WorkerAvailability>()) {<option value="@a">@Display.Label(a)</option>}</InputSelect>
+                </FormField>
+                <FormField Label="Hourly rate (£)" For="w-rate"><InputNumber id="w-rate" class="input" @bind-Value="model.HourlyRate" /><ValidationMessage For="() => model.HourlyRate" /></FormField>
+                <FormField Label="Max concurrent jobs" For="w-max" Hint="Used to show workload"><InputNumber id="w-max" class="input" @bind-Value="model.MaxConcurrentJobs" /><ValidationMessage For="() => model.MaxConcurrentJobs" /></FormField>
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="() => IsOpenChanged.InvokeAsync(false)">Cancel</button>
+        <button class="btn btn-primary" type="submit" form="worker-form" disabled="@busy">@if (busy) {<span class="spinner"></span>}@(Existing is null ? "Add worker" : "Save changes")</button>
+    </Footer>
+</Modal>
+@code {
+    [Inject] IWorkerService Workers { get; set; } = default!;
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public WorkerDto? Existing { get; set; }
+    [Parameter] public EventCallback<WorkerDto> OnSaved { get; set; }
+    private WorkerUpsertRequest model = new();
+    private bool busy, wasOpen;
+    private string? error;
+
+    protected override void OnParametersSet()
+    {
+        if (IsOpen && !wasOpen)
+        {
+            error = null;
+            model = Existing is { } w
+                ? new WorkerUpsertRequest { FullName = w.FullName, Email = w.Email, Phone = w.Phone, CompanyName = w.CompanyName, Specialisations = w.Specialisations.ToList(), Availability = w.Availability, HourlyRate = w.HourlyRate, MaxConcurrentJobs = w.MaxConcurrentJobs }
+                : new WorkerUpsertRequest { HourlyRate = 40 };
+        }
+        wasOpen = IsOpen;
+    }
+
+    private void Toggle(MaintenanceCategory c)
+    {
+        if (!model.Specialisations.Remove(c)) model.Specialisations.Add(c);
+    }
+
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        try
+        {
+            var saved = Existing is null ? await Workers.CreateAsync(model) : await Workers.UpdateAsync(Existing.Id, model);
+            await IsOpenChanged.InvokeAsync(false);
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+}

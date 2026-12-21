@@ -1,0 +1,58 @@
+@page "/tenant"
+@inject IDashboardService Dashboard
+@inject IAuthService Auth
+
+<PageTitle>Home · RentCare</PageTitle>
+<MAppBar Title="RentCare" Dark="true">
+    <Actions><a class="icon-btn" href="notifications" aria-label="Notifications"><Icon Name="bell" Size="21" /></a></Actions>
+</MAppBar>
+<div class="m-content">
+    <Loadable T="TenantDashboardDto" Load="ct => Dashboard.GetTenantDashboardAsync(ct)" LoadingVariant="spinner">
+        <div class="m-hero">
+            <div class="greet">Hi @Auth.CurrentUser?.FirstName</div>
+            <div class="place"><Icon Name="building" Size="14" />@context.PropertyName · Unit @context.UnitNumber</div>
+            <div class="m-hero-stats">
+                <div class="m-stat"><div class="v">@context.ActiveRequests</div><div class="l">Active requests</div></div>
+                <div class="m-stat"><div class="v">@context.CompletedRequests</div><div class="l">Completed repairs</div></div>
+            </div>
+        </div>
+
+        <a class="m-cta" href="tenant/requests/new">
+            <span class="ci"><Icon Name="wrench" Size="20" /></span>
+            <div class="grow"><strong>Report an issue</strong><span>Leaks, heating, electrics, pests and more</span></div>
+            <Icon Name="chevron-right" Size="20" />
+        </a>
+
+        <div class="m-quick">
+            <a href="tenant/home"><span class="qi"><Icon Name="door" Size="18" /></span>My home</a>
+            <a href="tenant/announcements"><span class="qi"><Icon Name="megaphone" Size="18" /></span>Notices</a>
+            <a href="tenant/documents"><span class="qi"><Icon Name="file" Size="18" /></span>Documents</a>
+            <a href="assistant"><span class="qi"><Icon Name="sparkles" Size="18" /></span>Ask AI</a>
+        </div>
+
+        <div class="m-section-title"><span>Active requests</span><a href="tenant/requests">See all</a></div>
+        <div class="m-card">
+            @if (context.ActiveRequestList.Count == 0) { <EmptyState Icon="check-circle" Title="No open requests" Message="Everything is working. Report an issue any time." /> }
+            else { @foreach (var r in context.ActiveRequestList.Take(3)) { <MRequestCard Request="r" /> } }
+        </div>
+
+        <div class="m-section-title"><span>Recent updates</span></div>
+        <div class="m-card m-card-body">
+            @if (context.RecentUpdates.Count == 0) { <p class="small subtle">No updates yet.</p> }
+            else { <StatusTimeline Entries="context.RecentUpdates" NewestFirst="true" /> }
+        </div>
+
+        <div class="m-section-title"><span>Announcements</span><a href="tenant/announcements">See all</a></div>
+        <div class="m-card">
+            @if (context.LatestNotices.Count == 0) { <EmptyState Icon="megaphone" Title="No announcements" /> }
+            @foreach (var n in context.LatestNotices)
+            {
+                <a class="m-row" href="tenant/announcements">
+                    <span class="li-icon tone-@Tones.For(n.Category)"><Icon Name="@(n.IsPinned ? "pin-tack" : "megaphone")" Size="16" /></span>
+                    <div class="grow"><div class="m-title">@n.Title</div><div class="m-sub">@Display.Relative(n.PublishedAt) · @n.PropertyName</div></div>
+                    <Icon Name="chevron-right" Size="18" Class="chev" />
+                </a>
+            }
+        </div>
+    </Loadable>
+</div>

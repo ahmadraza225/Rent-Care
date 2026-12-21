@@ -1,0 +1,40 @@
+@using RentCare.Application.Contracts
+@if (Photos.Count == 0)
+{
+    <p class="subtle small">@EmptyText</p>
+}
+else
+{
+    <div class="photo-grid" style="@(MinSize is null ? null : $"grid-template-columns:repeat(auto-fill,minmax({MinSize}px,1fr))")">
+        @foreach (var p in Photos)
+        {
+            <button type="button" class="photo-tile" @onclick="() => open = p" aria-label="Open @p.FileName">
+                <img src="@p.Url" alt="@p.FileName" loading="lazy" />
+                @if (ShowKind) {<span class="tag">@KindLabel(p.Kind)</span>}
+            </button>
+        }
+    </div>
+}
+@if (open is not null)
+{
+    <div class="lightbox" @onclick="() => open = null" role="dialog" aria-label="Photo viewer">
+        <button class="icon-btn close" aria-label="Close" @onclick="() => open = null"><Icon Name="x" Size="22" /></button>
+        <img src="@open.Url" alt="@open.FileName" @onclick:stopPropagation="true" />
+        <div class="caption">@KindLabel(open.Kind) · @open.FileName · @RentCare.Application.Common.Display.FileSize(open.SizeBytes) · uploaded by @open.UploadedByName, @open.UploadedAt.LocalDateTime.ToString("d MMM HH:mm")</div>
+    </div>
+}
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AttachmentDto> Photos { get; set; } = [];
+    [Parameter] public bool ShowKind { get; set; }
+    [Parameter] public string EmptyText { get; set; } = "No photos attached.";
+    [Parameter] public int? MinSize { get; set; }
+    private AttachmentDto? open;
+
+    public static string KindLabel(AttachmentKind k) => k switch
+    {
+        AttachmentKind.BeforePhoto => "Before",
+        AttachmentKind.AfterPhoto => "After",
+        AttachmentKind.IssuePhoto => "Issue",
+        _ => "File"
+    };
+}

@@ -1,0 +1,18 @@
+@page "/tenant/requests/{Id:guid}/timeline"
+@inject IMaintenanceRequestService Requests
+
+<PageTitle>Repair tracking · RentCare</PageTitle>
+<MAppBar Title="Repair tracking" BackHref="@($"tenant/requests/{Id}")" />
+<div class="m-content">
+    <Loadable T="MaintenanceRequestDetailDto" Load="ct => Requests.GetByIdAsync(Id, ct)" LoadingVariant="spinner">
+        <div class="m-card m-card-body">
+            <div class="row-between"><span class="mono small subtle">@context.Summary.ReferenceNumber</span><StatusBadge Status="context.Status" /></div>
+            <div class="strong mt-4" style="font-size:16px">@context.Summary.Title</div>
+        </div>
+        <div class="m-section-title"><span>Progress</span></div>
+        <div class="m-card m-card-body"><TrackingSteps Status="context.Status" Timeline="context.Timeline" /></div>
+        <div class="m-section-title"><span>Full history</span></div>
+        <div class="m-card m-card-body"><StatusTimeline Entries="context.Timeline" NewestFirst="true" /></div>
+    </Loadable>
+</div>
+@code { [Parameter] public Guid Id { get; set; } }

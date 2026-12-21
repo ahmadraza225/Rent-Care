@@ -1,0 +1,129 @@
+@page "/tenant/requests/new"
+@inject IMaintenanceRequestService Requests
+@inject IAIService AI
+@inject NavigationManager Nav
+@inject ToastService Toasts
+
+<PageTitle>Report an issue · RentCare</PageTitle>
+<MAppBar Title="Report an issue" BackHref="tenant" />
+<div class="m-content">
+    <EditForm EditContext="edit" OnValidSubmit="SubmitAsync" FormName="m-create">
+        <DataAnnotationsValidator />
+        <div class="stack">
+            @if (error is not null) {<div class="alert alert-danger"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+
+            <FormField Label="What's the problem?" Required="true" For="c-title">
+                <InputText id="c-title" class="input" @bind-Value="model.Title" placeholder="e.g. Leaking pipe under bathroom sink" maxlength="90" />
+                <ValidationMessage For="() => model.Title" />
+            </FormField>
+
+            <FormField Label="Describe it" Required="true" For="c-desc" Hint="What do you see, when did it start, is it getting worse?">
+                <InputTextArea id="c-desc" class="textarea" rows="4" @bind-Value="model.Description" maxlength="2000" />
+                <ValidationMessage For="() => model.Description" />
+            </FormField>
+
+            <button type="button" class="btn btn-sm" style="align-self:flex-start" @onclick="SuggestAsync" disabled="@(suggesting || model.Title.Length < 3)">
+                @if (suggesting) {<span class="spinner"></span>} else {<Icon Name="sparkles" Size="15" />}Suggest category &amp; priority
+            </button>
+            @if (suggestion is not null)
+            {
+                <div class="alert alert-info"><Icon Name="sparkles" Size="16" /><span>Suggested <strong>@Display.Label(suggestion.Category)</strong>, <strong>@suggestion.Priority</strong> priority (@suggestion.Confidence.ToString("P0") confidence). @suggestion.Reason
+                    @if (suggestion.SafetyAdvice is not null) {<br /><strong>Safety:</strong> @suggestion.SafetyAdvice}</span></div>
+            }
+
+            <div class="field">
+                <span class="field-label">Category<span class="req">*</span></span>
+                <div class="chip-select">
+                    @foreach (var c in Enum.GetValues<MaintenanceCategory>())
+                    {
+                        <button type="button" class="chip @(model.Category == c ? "selected" : "")" aria-pressed="@(model.Category == c)" @onclick="() => SetCategory(c)"><Icon Name="@Icon.ForCategory(c)" Size="15" />@Display.Label(c)</button>
+                    }
+                </div>
+                <ValidationMessage For="() => model.Category" />
+            </div>
+
+            <div class="field">
+                <span class="field-label">How urgent is it?</span>
+                <div class="chip-select">
+                    @foreach (var p in Enum.GetValues<Priority>()) {<button type="button" class="chip @(model.Priority == p ? "selected" : "")" aria-pressed="@(model.Priority == p)" @onclick="() => model.Priority = p">@p</button>}
+                </div>
+                <span class="field-hint">@PriorityHint(model.Priority)</span>
+            </div>
+            @if (model.Priority == Priority.Emergency)
+            {
+                <div class="alert alert-danger"><Icon Name="alert" Size="16" /><span><strong>Emergency?</strong> If there is a gas smell, fire or risk to life, leave the property and call 999 / 0800 111 999 first. Then submit this report and call the 24/7 line.</span></div>
+            }
+
+            <div class="field">
+                <span class="field-label">Photos</span>
+                <PhotoPicker @bind-Files="model.Photos" Label="Take or choose photos" />
+            </div>
+
+            <div class="form-grid" style="grid-template-columns:1fr 1fr">
+                <FormField Label="Preferred visit date" For="c-date"><InputDate id="c-date" class="input" @bind-Value="model.PreferredVisitDate" min="@DateTime.Today.ToString("yyyy-MM-dd")" /><ValidationMessage For="() => model.PreferredVisitDate" /></FormField>
+                <FormField Label="Time" For="c-window">
+                    <InputSelect id="c-window" class="select" @bind-Value="model.PreferredTimeWindow">
+                        <option value="">Any time</option><option>Morning (8:00–12:00)</option><option>Afternoon (12:00–17:00)</option><option>Evening (17:00–20:00)</option>
+                    </InputSelect>
+                </FormField>
+            </div>
+
+            <FormField Label="Access instructions" For="c-access" Hint="Where is a key? Any pets? Parking?">
+                <InputTextArea id="c-access" class="textarea" rows="2" @bind-Value="model.AccessInstructions" maxlength="500" />
+            </FormField>
+            <label class="check"><InputCheckbox @bind-Value="model.PermissionToEnter" />The technician may enter if I'm not home</label>
+
+            <button class="btn btn-primary btn-block btn-lg" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}<Icon Name="send" Size="17" />Submit request</button>
+        </div>
+    </EditForm>
+</div>
+@code {
+    private readonly CreateMaintenanceRequest model = new() { PreferredVisitDate = DateOnly.FromDateTime(DateTime.Today.AddDays(1)) };
+    private EditContext edit = default!;
+    private TriageSuggestionDto? suggestion;
+    private bool busy, suggesting;
+    private string? error;
+
+    protected override void OnInitialized() => edit = new EditContext(model);
+
+    private void SetCategory(MaintenanceCategory c)
+    {
+        model.Category = c;
+        edit.NotifyFieldChanged(FieldIdentifier.Create(() => model.Category));
+    }
+
+    private async Task SuggestAsync()
+    {
+        suggesting = true;
+        try
+        {
+            suggestion = await AI.SuggestTriageAsync(model.Title, model.Description);
+            model.Category ??= suggestion.Category;
+            if (suggestion.Priority > model.Priority) model.Priority = suggestion.Priority;
+            edit.NotifyFieldChanged(FieldIdentifier.Create(() => model.Category));
+        }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { suggesting = false; }
+    }
+
+    private static string PriorityHint(Priority p) => p switch
+    {
+        Priority.Emergency => "Risk to safety or serious damage — we aim to attend within 4 hours.",
+        Priority.High => "Part of your home is unusable — within 24 hours.",
+        Priority.Medium => "Inconvenient but manageable — within 3 working days.",
+        _ => "Minor or cosmetic — within 7 working days."
+    };
+
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        try
+        {
+            var created = await Requests.CreateAsync(model);
+            Toasts.Success("Request submitted", $"Reference {created.Summary.ReferenceNumber}. We'll keep you updated.");
+            Nav.NavigateTo($"tenant/requests/{created.Id}");
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+}

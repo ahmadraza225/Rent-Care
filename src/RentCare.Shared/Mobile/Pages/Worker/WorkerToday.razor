@@ -1,0 +1,70 @@
+@page "/worker"
+@inject IDashboardService Dashboard
+@inject IWorkerService Workers
+@inject ToastService Toasts
+
+<PageTitle>Today · RentCare</PageTitle>
+<MAppBar Title="RentCare Pro" Dark="true">
+    <Actions><a class="icon-btn" href="notifications" aria-label="Notifications"><Icon Name="bell" Size="21" /></a></Actions>
+</MAppBar>
+<div class="m-content">
+    <Loadable T="WorkerDashboardDto" @ref="loader" Load="ct => Dashboard.GetWorkerDashboardAsync(ct)" LoadingVariant="spinner">
+        <div class="m-hero">
+            <div class="greet">@Greeting(), @context.WorkerName.Split(' ')[0]</div>
+            <div class="place"><Icon Name="calendar" Size="14" />@DateTime.Now.ToString("dddd d MMMM")</div>
+            <div class="m-hero-stats" style="grid-template-columns:repeat(4,1fr)">
+                <div class="m-stat"><div class="v">@context.Assigned</div><div class="l">Assigned</div></div>
+                <div class="m-stat"><div class="v">@context.Pending</div><div class="l">Pending</div></div>
+                <div class="m-stat"><div class="v">@context.InProgress</div><div class="l">Active</div></div>
+                <div class="m-stat"><div class="v">@context.CompletedThisMonth</div><div class="l">Done (mo.)</div></div>
+            </div>
+        </div>
+
+        <div class="m-card m-card-body">
+            <div class="row-between"><span class="strong">Availability</span><Badge Tone="@Tones.For(context.Availability)" Dot="true">@Display.Label(context.Availability)</Badge></div>
+            <div class="m-segment mt-8" style="margin:8px 0 0;padding:0">
+                @foreach (var a in Enum.GetValues<WorkerAvailability>())
+                {
+                    <button class="@(context.Availability == a ? "active" : "")" @onclick="() => SetAvailability(a)" disabled="@busy">@Display.Label(a)</button>
+                }
+            </div>
+        </div>
+
+        @if (context.NeedsAction.Count > 0)
+        {
+            <div class="m-section-title"><span>Needs your response</span><span class="badge tone-blue">@context.NeedsAction.Count</span></div>
+            <div class="m-card">@foreach (var j in context.NeedsAction) { <MJobCard Job="j" /> }</div>
+        }
+
+        <div class="m-section-title"><span>Today's schedule</span><a href="worker/schedule">Week</a></div>
+        <div class="m-card">
+            @if (context.TodaySchedule.Count == 0) { <EmptyState Icon="sun" Title="No visits scheduled today" Message="Accepted jobs with a visit time today will appear here." /> }
+            @foreach (var j in context.TodaySchedule) { <MJobCard Job="j" /> }
+        </div>
+
+        <a class="m-cta" href="worker/jobs" style="background:linear-gradient(120deg,#800021,#881144)">
+            <span class="ci"><Icon Name="wrench" Size="20" /></span>
+            <div class="grow"><strong>All assigned jobs</strong><span>Only jobs assigned to you are shown</span></div>
+            <Icon Name="chevron-right" Size="20" />
+        </a>
+    </Loadable>
+</div>
+@code {
+    private Loadable<WorkerDashboardDto>? loader;
+    private bool busy;
+    private static string Greeting() => DateTime.Now.Hour switch { < 12 => "Good morning", < 18 => "Good afternoon", _ => "Good evening" };
+
+    private async Task SetAvailability(WorkerAvailability a)
+    {
+        busy = true;
+        try
+        {
+            var me = await Workers.GetMyProfileAsync();
+            await Workers.SetAvailabilityAsync(me.Id, a);
+            Toasts.Success($"You're now {Display.Label(a).ToLowerInvariant()}");
+            if (loader is not null) await loader.Reload();
+        }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+}

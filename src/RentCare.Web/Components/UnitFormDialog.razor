@@ -1,0 +1,60 @@
+<Modal IsOpen="IsOpen" IsOpenChanged="IsOpenChanged" Title="@(Existing is null ? "Add unit" : $"Edit unit {Existing.UnitNumber}")" Subtitle="@PropertyName">
+    <ChildContent>
+        <EditForm Model="model" OnValidSubmit="SubmitAsync" id="unit-form" FormName="unit">
+            <DataAnnotationsValidator />
+            @if (error is not null) {<div class="alert alert-danger mb-12"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+            <div class="form-grid">
+                <FormField Label="Unit number" Required="true" For="u-no"><InputText id="u-no" class="input" @bind-Value="model.UnitNumber" /><ValidationMessage For="() => model.UnitNumber" /></FormField>
+                <FormField Label="Floor" For="u-floor"><InputNumber id="u-floor" class="input" @bind-Value="model.Floor" /><ValidationMessage For="() => model.Floor" /></FormField>
+                <FormField Label="Bedrooms" For="u-bed"><InputNumber id="u-bed" class="input" @bind-Value="model.Bedrooms" /><ValidationMessage For="() => model.Bedrooms" /></FormField>
+                <FormField Label="Bathrooms" For="u-bath"><InputNumber id="u-bath" class="input" @bind-Value="model.Bathrooms" /><ValidationMessage For="() => model.Bathrooms" /></FormField>
+                <FormField Label="Area (m²)" For="u-area"><InputNumber id="u-area" class="input" @bind-Value="model.AreaSqm" /><ValidationMessage For="() => model.AreaSqm" /></FormField>
+                <FormField Label="Monthly rent (£)" For="u-rent"><InputNumber id="u-rent" class="input" @bind-Value="model.MonthlyRent" /><ValidationMessage For="() => model.MonthlyRent" /></FormField>
+                <FormField Label="Status" For="u-status" Class="span-2">
+                    <InputSelect id="u-status" class="select" @bind-Value="model.Status">@foreach (var s in Enum.GetValues<UnitStatus>()) {<option value="@s">@Display.Label(s)</option>}</InputSelect>
+                </FormField>
+            </div>
+        </EditForm>
+    </ChildContent>
+    <Footer>
+        <button class="btn" @onclick="() => IsOpenChanged.InvokeAsync(false)">Cancel</button>
+        <button class="btn btn-primary" type="submit" form="unit-form" disabled="@busy">@if (busy) {<span class="spinner"></span>}@(Existing is null ? "Add unit" : "Save changes")</button>
+    </Footer>
+</Modal>
+@code {
+    [Inject] IUnitService Units { get; set; } = default!;
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> IsOpenChanged { get; set; }
+    [Parameter] public Guid PropertyId { get; set; }
+    [Parameter] public string? PropertyName { get; set; }
+    [Parameter] public UnitDto? Existing { get; set; }
+    [Parameter] public EventCallback<UnitDto> OnSaved { get; set; }
+    private UnitUpsertRequest model = new();
+    private bool busy, wasOpen;
+    private string? error;
+
+    protected override void OnParametersSet()
+    {
+        if (IsOpen && !wasOpen)
+        {
+            error = null;
+            model = Existing is { } u
+                ? new UnitUpsertRequest { PropertyId = u.PropertyId, UnitNumber = u.UnitNumber, Floor = u.Floor, Bedrooms = u.Bedrooms, Bathrooms = u.Bathrooms, AreaSqm = u.AreaSqm, MonthlyRent = u.MonthlyRent, Status = u.Status }
+                : new UnitUpsertRequest { PropertyId = PropertyId, MonthlyRent = 950 };
+        }
+        wasOpen = IsOpen;
+    }
+
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        try
+        {
+            var saved = Existing is null ? await Units.CreateAsync(model) : await Units.UpdateAsync(Existing.Id, model);
+            await IsOpenChanged.InvokeAsync(false);
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex) { error = ErrorText.From(ex); }
+        finally { busy = false; }
+    }
+}

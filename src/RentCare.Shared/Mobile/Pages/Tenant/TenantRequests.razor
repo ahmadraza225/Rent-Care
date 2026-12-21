@@ -1,0 +1,34 @@
+@page "/tenant/requests"
+@inject IMaintenanceRequestService Requests
+
+<PageTitle>My requests · RentCare</PageTitle>
+<MAppBar Title="Maintenance requests">
+    <Actions><a class="icon-btn" href="tenant/requests/new" aria-label="Report an issue"><Icon Name="plus" Size="22" /></a></Actions>
+</MAppBar>
+<div class="m-content">
+    <div class="m-segment" role="tablist">
+        @foreach (var (label, key) in Tabs) {<button class="@(tab == key ? "active" : "")" @onclick="() => tab = key">@label</button>}
+    </div>
+    <Loadable T="PagedResult<MaintenanceRequestSummaryDto>" Load="ct => Requests.QueryAsync(new MaintenanceQuery { PageSize = 100 }, ct)" LoadingVariant="rows">
+        @{ var items = context.Items.Where(Match).ToList(); }
+        <div class="m-card">
+            @if (items.Count == 0)
+            {
+                <EmptyState Icon="clipboard" Title="@(tab == "active" ? "No active requests" : "Nothing here yet")" Message="When you report an issue it will appear here with live status updates.">
+                    <a class="btn btn-primary" href="tenant/requests/new"><Icon Name="plus" Size="16" />Report an issue</a>
+                </EmptyState>
+            }
+            @foreach (var r in items) { <MRequestCard Request="r" /> }
+        </div>
+    </Loadable>
+</div>
+@code {
+    private string tab = "active";
+    private static readonly (string, string)[] Tabs = [("Active", "active"), ("Completed", "done"), ("All", "all")];
+    private bool Match(MaintenanceRequestSummaryDto r) => tab switch
+    {
+        "active" => r.IsOpen,
+        "done" => !r.IsOpen,
+        _ => true
+    };
+}
