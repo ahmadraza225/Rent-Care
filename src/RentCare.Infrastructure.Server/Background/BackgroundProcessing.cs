@@ -111,7 +111,12 @@ public sealed class SupabaseOptions
     /// <summary>Public anon key (safe for clients).</summary>
     public string? AnonKey { get; set; }
     /// <summary>Service-role key. SERVER ONLY. Never ship to clients.</summary>
-    public string? ServiceRoleKey { get; set; }
+    /// <summary>Keys never contain whitespace, so line breaks picked up while copying are dropped.</summary>
+    public string? ServiceRoleKey
+    {
+        get;
+        set => field = value is null ? null : string.Concat(value.Where(c => !char.IsWhiteSpace(c) && !char.IsControl(c)));
+    }
     /// <summary>Only for projects that still sign tokens with the legacy shared secret. Leave empty to use the project's public signing keys.</summary>
     public string? JwtSecret { get; set; }
     /// <summary>Session pooler host, e.g. aws-0-eu-west-1.pooler.supabase.com (Render has no IPv6, so the direct host does not work).</summary>

@@ -28,6 +28,9 @@ public static class SupabaseSetup
     {
         if (!options.IsConfigured)
             throw new InvalidOperationException("RentCare:DataMode is 'Supabase' but Supabase__Url and Supabase__ServiceRoleKey are not set.");
+        var key = options.ServiceRoleKey!;
+        if (!(key.StartsWith("sb_secret_") || key.StartsWith("eyJ")) || key.LastIndexOf("sb_secret_", StringComparison.Ordinal) > 0)
+            throw new InvalidOperationException("Supabase__ServiceRoleKey must be exactly one secret key (sb_secret_...) from Supabase > Project Settings > API Keys.");
 
         services.AddSingleton(NpgsqlDataSource.Create(ConnectionString(config, options)));
         services.AddDbContextFactory<RentCareDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>()));
