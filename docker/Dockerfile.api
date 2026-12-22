@@ -8,6 +8,7 @@ COPY src/RentCare.Infrastructure/RentCare.Infrastructure.csproj src/RentCare.Inf
 COPY src/RentCare.Infrastructure.Server/RentCare.Infrastructure.Server.csproj src/RentCare.Infrastructure.Server/
 COPY src/RentCare.Api/RentCare.Api.csproj src/RentCare.Api/
 RUN dotnet restore src/RentCare.Api/RentCare.Api.csproj
+COPY database/ database/
 COPY src/ src/
 RUN dotnet publish src/RentCare.Api/RentCare.Api.csproj -c Release -o /app --no-restore
 

@@ -62,11 +62,24 @@ public class Document : Entity
     public long SizeBytes { get; set; }
     /// <summary>Path inside the Supabase Storage bucket "documents".</summary>
     public string StoragePath { get; set; } = string.Empty;
+    /// <summary>Signed URL resolved at read time (not persisted).</summary>
+    public string? Url { get; set; }
+    /// <summary>Uploaded bytes waiting to be written to file storage (not persisted in the database).</summary>
+    public byte[]? PendingContent { get; set; }
     /// <summary>When true the document is an approved knowledge source for the RAG assistant.</summary>
     public bool IsKnowledgeSource { get; set; }
     /// <summary>Plain-text body used for indexing (extracted on upload by the backend).</summary>
     public string? ExtractedText { get; set; }
     public Guid UploadedByUserId { get; set; }
+}
+
+/// <summary>Single-use code that lets a new tenant or worker register. Tenant codes are linked to a unit.</summary>
+public class InviteCode : Entity
+{
+    public string Code { get; set; } = string.Empty;
+    public UserRole Role { get; set; }
+    public Guid? UnitId { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
 }
 
 public class Notification : Entity

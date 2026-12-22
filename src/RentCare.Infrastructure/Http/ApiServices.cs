@@ -71,6 +71,9 @@ public sealed class ApiAuthService : IAuthService
     public Task SendPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct = default) =>
         _api.PostAsync("api/auth/forgot-password", request, ct);
 
+    public Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default) =>
+        _api.PostAsync("api/auth/reset-password", request, ct);
+
     public async Task<AuthSession> RefreshAsync(CancellationToken ct = default)
     {
         var current = Session ?? throw new UnauthenticatedException();

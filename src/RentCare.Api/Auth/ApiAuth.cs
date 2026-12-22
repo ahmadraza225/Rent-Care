@@ -25,7 +25,7 @@ public static class RentCareClaims
 
 /// <summary>
 /// Issues short-lived JWTs for DEMO MODE ONLY. In production Supabase Auth issues the tokens and this class is not used:
-/// the API validates Supabase JWTs with SUPABASE__JWTSECRET instead (see Program.cs).
+/// the API validates Supabase JWTs with the project signing keys instead (see SupabaseSetup).
 /// </summary>
 public sealed class DemoTokenService
 {
@@ -63,7 +63,7 @@ public sealed class DemoTokenService
 
 /// <summary>
 /// Resolves the caller from JWT claims. In demo mode the user is looked up in the demo store;
-/// in Supabase mode Ahmed should load the profile row from public.users (see handoff §F).
+/// in Supabase mode it is the profile row from public.users in the current data session.
 /// </summary>
 public sealed class HttpCurrentUserContext(IHttpContextAccessor accessor, SystemUserScope system, IServiceProvider services) : ICurrentUserContext
 {

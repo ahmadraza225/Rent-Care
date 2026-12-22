@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.Json;
@@ -6,6 +5,8 @@ using Microsoft.IdentityModel.Tokens;
 using RentCare.Api.Auth;
 using RentCare.Api.Endpoints;
 using RentCare.Api.Realtime;
+using RentCare.Api.Supabase;
+using RentCare.Api;
 using RentCare.Application.Common;
 using RentCare.Application.Interfaces;
 using RentCare.Infrastructure;
@@ -15,13 +16,15 @@ using RentCare.Infrastructure.Demo;
 using RentCare.Infrastructure.Http;
 using RentCare.Infrastructure.Server.AI;
 using RentCare.Infrastructure.Server.Background;
+using RentCare.Infrastructure.Server.Supabase;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
 // "Demo"     → in-memory demo store (default; no database needed)
-// "Supabase" → Ahmed: register EF Core / Supabase-backed services (see docs/AHMED_BACKEND_HANDOFF.md §K)
+// "Supabase" → Supabase PostgreSQL, Auth and Storage (see docs/DEPLOYMENT.md)
 var dataMode = config["RentCare:DataMode"] ?? "Demo";
+var useSupabase = dataMode.Equals("Supabase", StringComparison.OrdinalIgnoreCase);
 var supabase = config.GetSection("Supabase").Get<SupabaseOptions>() ?? new SupabaseOptions();
 var aiOptions = config.GetSection("AI").Get<AiOptions>() ?? new AiOptions();
 
@@ -39,7 +42,6 @@ builder.Services.AddScoped<ICurrentUserContext, HttpCurrentUserContext>();
 
 // Real-time
 builder.Services.AddSignalR().AddJsonProtocol(o => RentCareJson.Configure(o.PayloadSerializerOptions));
-builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
 builder.Services.AddSingleton<IRealtimeClient, NullRealtimeClient>();
 
 // Background processing
@@ -47,14 +49,15 @@ builder.Services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
 builder.Services.AddHostedService<QueuedHostedService>();
 builder.Services.AddHostedService<MaintenanceReminderService>();
 builder.Services.AddSingleton<IEmailSender, LoggingEmailSender>();
-builder.Services.AddHttpClient<IFileStorage, SupabaseFileStorage>();
 
 // Data services
 var tokens = new DemoTokenService(config);
 builder.Services.AddSingleton(tokens);
 if (dataMode.Equals("Demo", StringComparison.OrdinalIgnoreCase))
 {
+    builder.Services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
     builder.Services.AddSingleton<DemoDataStore>();
+    builder.Services.AddScoped<IAuthBackend, DemoAuthBackend>();
     builder.Services.AddSingleton(new DemoOptions { LatencyMs = 0 });
     builder.Services.AddDemoApplicationServices(scoped: true);
     builder.Services.AddSingleton<IKnowledgeRetriever>(sp =>
@@ -63,11 +66,13 @@ if (dataMode.Equals("Demo", StringComparison.OrdinalIgnoreCase))
         return new LexicalKnowledgeRetriever(() => { lock (store.Sync) return store.Documents.ToList(); });
     });
 }
+else if (useSupabase)
+{
+    builder.Services.AddSupabaseData(config, supabase);
+}
 else
 {
-    throw new InvalidOperationException(
-        $"RentCare:DataMode '{dataMode}' is not implemented yet. Register the EF Core/Supabase implementations of the " +
-        "Application interfaces here (see docs/AHMED_BACKEND_HANDOFF.md, checklist step 6), or set RentCare__DataMode=Demo.");
+    throw new InvalidOperationException($"RentCare:DataMode '{dataMode}' is unknown. Use Demo or Supabase.");
 }
 
 // AI: Semantic Kernel when a provider + key are configured, otherwise retrieval-only answers
@@ -81,33 +86,22 @@ else
     builder.Services.AddScoped<IAIService, RetrievalOnlyAIService>();
 }
 
-// Authentication: demo-issued JWTs, or Supabase JWTs when SUPABASE__JWTSECRET is set
+// Authentication: demo-issued JWTs, or Supabase Auth access tokens
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
+    if (useSupabase) { o.ConfigureSupabaseTokens(supabase); return; }
     o.MapInboundClaims = false;
-    var useSupabase = !string.IsNullOrWhiteSpace(supabase.JwtSecret);
     o.TokenValidationParameters = new TokenValidationParameters
     {
-        ValidateIssuer = true,
-        ValidIssuer = useSupabase ? $"{supabase.Url?.TrimEnd('/')}/auth/v1" : DemoTokenService.Issuer,
-        ValidateAudience = true,
-        ValidAudience = useSupabase ? "authenticated" : DemoTokenService.Audience,
+        ValidIssuer = DemoTokenService.Issuer,
+        ValidAudience = DemoTokenService.Audience,
         ValidateIssuerSigningKey = true,
-        IssuerSigningKey = useSupabase ? new SymmetricSecurityKey(Encoding.UTF8.GetBytes(supabase.JwtSecret!)) : tokens.SigningKey,
+        IssuerSigningKey = tokens.SigningKey,
         NameClaimType = RentCareClaims.Name,
         RoleClaimType = RentCareClaims.Role,
         ClockSkew = TimeSpan.FromMinutes(1)
     };
-    // SignalR sends the token in the query string for WebSockets
-    o.Events = new JwtBearerEvents
-    {
-        OnMessageReceived = ctx =>
-        {
-            var token = ctx.Request.Query["access_token"];
-            if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments(RealtimeContract.HubPath)) ctx.Token = token;
-            return Task.CompletedTask;
-        }
-    };
+    o.Events = new JwtBearerEvents { OnMessageReceived = ctx => { SupabaseSetup.ReadHubToken(ctx); return Task.CompletedTask; } };
 });
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(RentCareClaims.StaffPolicy, p => p.RequireClaim(RentCareClaims.Role, "Manager", "Admin"))
@@ -140,22 +134,29 @@ app.UseExceptionHandler(handler => handler.Run(async ctx =>
     await ctx.Response.WriteAsJsonAsync(problem, RentCareJson.Options, "application/problem+json");
 }));
 
+var hasWebApps = app.TryUseWebApps();
+
+app.UseRouting();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+if (useSupabase) app.UseSupabaseTransactions();
 
 app.MapOpenApi();
-app.MapGet("/", () => Results.Redirect("/health"));
+if (hasWebApps) app.MapWebAppRoutes();
+else app.MapGet("/", () => Results.Redirect("/health"));
 app.MapGet("/health", (IServiceProvider sp) => new
 {
     status = "ok",
     dataMode,
     supabaseConfigured = supabase.IsConfigured,
-    ai = sp.CreateScope().ServiceProvider.GetRequiredService<IAIService>().Mode,
+    ai = sp.GetService<Microsoft.SemanticKernel.Kernel>() is null ? "retrieval" : "llm",
     time = DateTimeOffset.UtcNow
 });
 app.MapRentCareEndpoints();
 app.MapHub<MaintenanceHub>(RealtimeContract.HubPath);
+
+if (useSupabase) await app.Services.GetRequiredService<SupabaseBootstrapper>().RunAsync();
 
 app.Run();
 

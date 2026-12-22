@@ -1,0 +1,11 @@
+.git
+**/bin
+**/obj
+**/.vs
+.env
+.env.*
+RentCare_Documentation
+RentCare_Complete_Project.zip
+tests
+tools
+docs

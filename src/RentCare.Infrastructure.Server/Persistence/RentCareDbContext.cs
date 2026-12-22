@@ -1,6 +1,8 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using RentCare.Domain.Common;
 using RentCare.Domain.Entities;
 using RentCare.Domain.Enums;
 
@@ -8,8 +10,8 @@ namespace RentCare.Infrastructure.Server.Persistence;
 
 /// <summary>
 /// EF Core model for the Supabase PostgreSQL database. Table and column names are snake_case and match
-/// docs/DATABASE_SCHEMA.md and database/schema.sql exactly, so Ahmed can either run the SQL script or use EF migrations.
-/// NOT used at runtime until RentCare:DataMode = "Database" is implemented in the API (see handoff checklist).
+/// docs/DATABASE_SCHEMA.md and database/schema.sql exactly, which the API applies on first start.
+/// Used by the API when RentCare:DataMode = "Supabase".
 /// </summary>
 public sealed class RentCareDbContext(DbContextOptions<RentCareDbContext> options) : DbContext(options)
 {
@@ -28,7 +30,14 @@ public sealed class RentCareDbContext(DbContextOptions<RentCareDbContext> option
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<PropertyNotice> PropertyNotices => Set<PropertyNotice>();
     public DbSet<Document> Documents => Set<Document>();
+    public DbSet<InviteCode> InviteCodes => Set<InviteCode>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configuration) =>
+        // Npgsql only writes UTC values to timestamptz columns
+        configuration.Properties<DateTimeOffset>().HaveConversion<UtcConverter>();
+
+    private sealed class UtcConverter() : ValueConverter<DateTimeOffset, DateTimeOffset>(v => v.ToUniversalTime(), v => v);
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -117,7 +126,8 @@ public sealed class RentCareDbContext(DbContextOptions<RentCareDbContext> option
             e.HasMany(x => x.Attachments).WithOne().HasForeignKey(a => a.MaintenanceRequestId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.StatusHistory).WithOne().HasForeignKey(h => h.MaintenanceRequestId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Notes).WithOne().HasForeignKey(n => n.MaintenanceRequestId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne(x => x.WorkOrder).WithOne(w => w.MaintenanceRequest).HasForeignKey<WorkOrder>(w => w.MaintenanceRequestId);
+            // A request can have several work orders over time (reassignment), so the "current" one is not an EF relationship.
+            e.Ignore(x => x.WorkOrder);
             e.Ignore(x => x.IsOpen);
         });
 
@@ -136,14 +146,14 @@ public sealed class RentCareDbContext(DbContextOptions<RentCareDbContext> option
             e.ToTable("request_attachments");
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.StoragePath).HasMaxLength(400).IsRequired();
-            e.Ignore(x => x.Url); // resolved at read time via signed URLs
+            e.Property(x => x.Url); // only generated demo illustrations are stored inline; uploads use signed URLs
             e.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<WorkOrder>(e =>
         {
             e.ToTable("work_orders");
-            // Many work orders per request over time (reassignments) are allowed in SQL; EF tracks the latest one.
+            e.HasOne(x => x.MaintenanceRequest).WithMany().HasForeignKey(x => x.MaintenanceRequestId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.WorkerId, x.Status });
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.EstimatedHours).HasPrecision(5, 2);
@@ -166,6 +176,7 @@ public sealed class RentCareDbContext(DbContextOptions<RentCareDbContext> option
             e.HasIndex(x => new { x.UserId, x.IsRead, x.CreatedAt });
             e.Property(x => x.Type).HasConversion<string>().HasMaxLength(24);
             e.HasOne(x => x.User).WithMany(u => u.Notifications).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<MaintenanceRequest>().WithMany().HasForeignKey(x => x.MaintenanceRequestId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<PropertyNotice>(e =>
@@ -181,6 +192,19 @@ public sealed class RentCareDbContext(DbContextOptions<RentCareDbContext> option
             e.Property(x => x.Category).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(16);
             e.HasIndex(x => x.IsKnowledgeSource);
+            e.HasOne<Property>().WithMany().HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Unit>().WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.Url);
+            e.Ignore(x => x.PendingContent);
+        });
+
+        b.Entity<InviteCode>(e =>
+        {
+            e.ToTable("invite_codes");
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasOne<Unit>().WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(16);
         });
 
         b.Entity<AuditLog>(e =>
@@ -194,6 +218,10 @@ public sealed class RentCareDbContext(DbContextOptions<RentCareDbContext> option
         foreach (var entity in b.Model.GetEntityTypes())
         foreach (var property in entity.GetProperties())
             property.SetColumnName(ToSnake(property.Name));
+
+        // Ids are created by the domain, never by the database. Without this EF would treat new children as existing rows.
+        foreach (var entity in b.Model.GetEntityTypes().Where(t => typeof(Entity).IsAssignableFrom(t.ClrType)))
+            entity.FindProperty(nameof(Entity.Id))!.ValueGenerated = Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never;
     }
 
     public static string ToSnake(string name)

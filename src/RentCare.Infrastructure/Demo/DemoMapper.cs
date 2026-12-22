@@ -133,5 +133,5 @@ internal static class DemoMapper
     public static DocumentDto ToDto(this Document d, DemoDataStore s) =>
         new(d.Id, d.Title, d.Category, d.Visibility, d.FileName, d.ContentType, d.SizeBytes, d.PropertyId,
             d.PropertyId is { } pid ? s.Properties.First(p => p.Id == pid).Name : null, d.IsKnowledgeSource, d.CreatedAt,
-            s.UserById(d.UploadedByUserId).FullName, null);
+            s.UserById(d.UploadedByUserId).FullName, d.Url);
 }

@@ -1,8 +1,8 @@
 -- =============================================================================
 -- RentCare — PostgreSQL schema for Supabase
 -- Matches RentCare.Infrastructure.Server/Persistence/RentCareDbContext (snake_case, enums stored as text).
--- Run in Supabase SQL Editor (or psql) on a new project. Idempotent where practical.
--- NOTE: written and syntax-reviewed for PostgreSQL 15+, but NOT yet executed against a live Supabase project.
+-- RentCare.Api applies this file automatically (one transaction) when it first connects to an empty project.
+-- It can also be run by hand in the Supabase SQL Editor on a NEW project; it is not meant to be run twice.
 -- =============================================================================
 
 create extension if not exists "pgcrypto";
@@ -163,6 +163,7 @@ create table if not exists public.request_attachments (
     content_type            text not null,
     size_bytes              bigint not null check (size_bytes between 1 and 10485760),
     storage_path            text not null,               -- path in bucket 'maintenance-photos'
+    url                     text,                        -- inline image, only used by generated demo illustrations
     uploaded_by_user_id     uuid not null references public.users(id),
     created_at              timestamptz not null default now(),
     updated_at              timestamptz
@@ -237,6 +238,18 @@ create table if not exists public.document_chunks (
     unique (document_id, chunk_index)
 );
 
+-- Single-use registration codes. Tenant codes point at the unit the tenant will move into.
+create table if not exists public.invite_codes (
+    id           uuid primary key default gen_random_uuid(),
+    code         text not null unique check (char_length(code) between 6 and 12),
+    role         text not null check (role in ('Tenant','Worker')),
+    unit_id      uuid references public.units(id) on delete cascade,
+    used_at      timestamptz,
+    created_at   timestamptz not null default now(),
+    updated_at   timestamptz,
+    check (role <> 'Tenant' or unit_id is not null)
+);
+
 create table if not exists public.audit_logs (
     id           uuid primary key default gen_random_uuid(),
     user_id      uuid references public.users(id) on delete set null,
@@ -286,6 +299,11 @@ create or replace function public.my_worker_id() returns uuid
     language sql stable security definer set search_path = public as
 $$ select id from public.workers where user_id = auth.uid() $$;
 
+-- Security definer so the work_orders policy does not read maintenance_requests through RLS (infinite recursion).
+create or replace function public.is_my_request(request_id uuid) returns boolean
+    language sql stable security definer set search_path = public as
+$$ select exists (select 1 from public.maintenance_requests r where r.id = request_id and r.tenant_id = public.my_tenant_id()) $$;
+
 create or replace function public.my_property_ids() returns setof uuid
     language sql stable security definer set search_path = public as
 $$ select u.property_id from public.tenancies t join public.units u on u.id = t.unit_id
@@ -326,6 +344,7 @@ alter table public.property_notices       enable row level security;
 alter table public.documents              enable row level security;
 alter table public.document_chunks        enable row level security;
 alter table public.audit_logs             enable row level security;
+alter table public.invite_codes           enable row level security;   -- no policies: API only
 
 -- users
 create policy users_select on public.users for select using (id = auth.uid() or public.is_staff());
@@ -368,7 +387,7 @@ create policy attachments_insert on public.request_attachments for insert with c
     uploaded_by_user_id = auth.uid() and exists (select 1 from public.maintenance_requests r where r.id = maintenance_request_id));
 
 create policy work_orders_read on public.work_orders for select using (public.is_staff() or worker_id = public.my_worker_id()
-    or exists (select 1 from public.maintenance_requests r where r.id = maintenance_request_id and r.tenant_id = public.my_tenant_id()));
+    or public.is_my_request(maintenance_request_id));
 create policy work_orders_worker_update on public.work_orders for update using (worker_id = public.my_worker_id()) with check (worker_id = public.my_worker_id());
 create policy work_orders_staff on public.work_orders for all using (public.is_staff()) with check (public.is_staff());
 
@@ -429,3 +448,34 @@ $$
     order by c.embedding <=> query_embedding
     limit match_count
 $$;
+
+-- ───────────── Data version ─────────────
+-- The API keeps a read snapshot in memory and reloads it when this number changes, so edits made in the
+-- Supabase dashboard show up too. The row also serialises writers (select … for update).
+create table if not exists public.data_version (
+    id       int primary key default 1 check (id = 1),
+    version  bigint not null default 1
+);
+insert into public.data_version (id) values (1) on conflict do nothing;
+alter table public.data_version enable row level security;   -- no policies: API only
+
+create or replace function public.bump_data_version() returns trigger
+    language plpgsql security definer set search_path = public as
+$$
+begin
+    -- Nested changes (e.g. the profile row created by on_auth_user_created) must not wait for a writer's lock.
+    if pg_trigger_depth() = 1 then
+        update public.data_version set version = version + 1 where id = 1;
+    end if;
+    return null;
+end $$;
+
+do $$
+declare t text;
+begin
+    foreach t in array array['users','properties','units','tenants','tenancies','workers','maintenance_requests','request_status_history',
+        'request_notes','request_attachments','work_orders','work_updates','notifications','property_notices','documents','invite_codes']
+    loop
+        execute format('create trigger bump_version after insert or update or delete on public.%I for each statement execute function public.bump_data_version()', t);
+    end loop;
+end $$;

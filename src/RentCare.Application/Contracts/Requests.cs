@@ -54,6 +54,15 @@ public sealed class ForgotPasswordRequest
     public string Email { get; set; } = string.Empty;
 }
 
+/// <summary>New password plus the access token from the link in the recovery email.</summary>
+public sealed class ResetPasswordRequest
+{
+    [Required(ErrorMessage = "This reset link is not valid. Request a new one.")]
+    public string AccessToken { get; set; } = string.Empty;
+    [Required(ErrorMessage = "Enter a new password."), StringLength(72, MinimumLength = 8, ErrorMessage = "Use 8–72 characters.")]
+    public string Password { get; set; } = string.Empty;
+}
+
 public sealed class UpdateProfileRequest
 {
     [Required, StringLength(80, MinimumLength = 3)]

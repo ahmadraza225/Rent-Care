@@ -172,7 +172,7 @@ public sealed class DemoDocumentService(DemoDataStore store, ICurrentUserContext
             var d = new Document
             {
                 Title = request.Title.Trim(), Category = request.Category, Visibility = request.Visibility, PropertyId = request.PropertyId,
-                IsKnowledgeSource = request.IsKnowledgeSource, FileName = file.FileName, ContentType = file.ContentType, SizeBytes = file.Size,
+                IsKnowledgeSource = request.IsKnowledgeSource, FileName = file.FileName, ContentType = file.ContentType, SizeBytes = file.Size, PendingContent = file.Content,
                 StoragePath = $"documents/{Guid.NewGuid()}{Path.GetExtension(file.FileName)}", UploadedByUserId = Me.Id,
                 // Demo: plain-text files become searchable immediately; PDFs need server-side text extraction (Ahmed).
                 ExtractedText = file.ContentType.StartsWith("text/") ? System.Text.Encoding.UTF8.GetString(file.Content) : null

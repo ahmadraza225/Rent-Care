@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using RentCare.Api.Auth;
+using RentCare.Api.Supabase;
+using static RentCare.Api.Supabase.SupabaseSetup;
 using RentCare.Application.Common;
 using RentCare.Application.Contracts;
 using RentCare.Application.Interfaces;
@@ -25,47 +27,42 @@ public static class EndpointMap
 
     public static WebApplication MapRentCareEndpoints(this WebApplication app)
     {
-        var api = app.MapGroup("/api");
+        var api = app.MapGroup("/api").AddEndpointFilter(SupabaseSetup.CommitFilter);
 
         // ───────────── Auth ─────────────
         var auth = api.MapGroup("/auth").WithTags("Auth");
-        auth.MapGet("/demo-accounts", (IServiceProvider sp) =>
-            sp.GetService<DemoDataStore>() is null
+        auth.MapGet("/demo-accounts", (IConfiguration config) =>
+            !string.Equals(config["RentCare:DataMode"] ?? "Demo", "Demo", StringComparison.OrdinalIgnoreCase)
                 ? Results.Ok(Array.Empty<object>())
                 : Results.Ok(new[]
                 {
                     new { label = "Property manager", email = DemoDataStore.ManagerEmail, role = UserRole.Manager },
                     new { label = "Tenant", email = DemoDataStore.TenantEmail, role = UserRole.Tenant },
                     new { label = "Maintenance worker", email = DemoDataStore.WorkerEmail, role = UserRole.Worker },
-                }));
-        auth.MapPost("/login", (LoginRequest req, DemoDataStore store, DemoTokenService tokens) =>
+                })).WithMetadata(new SupabaseSetup.NoDataTransaction());
+        // These talk to the auth provider; registration manages its own transaction
+        var noTx = new SupabaseSetup.NoDataTransaction();
+        auth.MapPost("/login", (LoginRequest req, IAuthBackend backend, CancellationToken ct) => { ModelValidator.EnsureValid(req); return backend.LoginAsync(req, ct); }).WithMetadata(noTx);
+        auth.MapPost("/register", (RegisterRequest req, IAuthBackend backend, CancellationToken ct) => { ModelValidator.EnsureValid(req); return backend.RegisterAsync(req, ct); }).WithMetadata(noTx);
+        auth.MapPost("/refresh", (RefreshBody body, IAuthBackend backend, CancellationToken ct) => backend.RefreshAsync(body.RefreshToken, ct)).WithMetadata(noTx);
+        auth.MapPost("/forgot-password", async (ForgotPasswordRequest req, IAuthBackend backend, CancellationToken ct) =>
         {
             ModelValidator.EnsureValid(req);
-            Domain.Entities.User? user;
-            lock (store.Sync) user = store.ValidateCredentials(req.Email, req.Password);
-            if (user is null) throw new RentCareException("The email or password is incorrect.", "invalid_credentials", 401);
-            return tokens.Issue(new UserDto(user.Id, user.Email, user.FullName, user.Phone, user.Role));
-        });
-        auth.MapPost("/register", async (RegisterRequest req, DemoDataStore store, DemoTokenService tokens, CancellationToken ct) =>
-        {
-            var session = await new DemoAuthService(store, new DemoOptions { LatencyMs = 0 }).RegisterAsync(req, ct);
-            return tokens.Issue(session.User);
-        });
-        auth.MapPost("/forgot-password", (ForgotPasswordRequest req) =>
+            await backend.ForgotPasswordAsync(req.Email, ct);
+            return Results.Accepted();
+        }).WithMetadata(noTx);
+        auth.MapPost("/reset-password", async (ResetPasswordRequest req, IAuthBackend backend, CancellationToken ct) =>
         {
             ModelValidator.EnsureValid(req);
-            return Results.Accepted(); // Supabase: POST {SUPABASE_URL}/auth/v1/recover
-        });
-        auth.MapPost("/refresh", (RefreshBody body, DemoDataStore store, DemoTokenService tokens) =>
+            await backend.ResetPasswordAsync(req, ct);
+            return Results.NoContent();
+        }).WithMetadata(noTx);
+        auth.MapPost("/logout", async (HttpContext http, IAuthBackend backend, CancellationToken ct) =>
         {
-            var id = tokens.Redeem(body.RefreshToken) ?? throw new UnauthenticatedException("Session expired. Please sign in again.");
-            lock (store.Sync)
-            {
-                var u = store.UserById(id);
-                return tokens.Issue(new UserDto(u.Id, u.Email, u.FullName, u.Phone, u.Role));
-            }
-        });
-        auth.MapPost("/logout", () => Results.NoContent()).RequireAuthorization();
+            var header = http.Request.Headers.Authorization.ToString();
+            await backend.LogoutAsync(header.StartsWith("Bearer ") ? header[7..] : null, ct);
+            return Results.NoContent();
+        }).RequireAuthorization().WithMetadata(noTx);
         auth.MapGet("/me", (ICurrentUserContext me) => me.User is { } u ? Results.Ok(u) : Results.Unauthorized()).RequireAuthorization();
         auth.MapPut("/me", (UpdateProfileRequest req, ICurrentUserContext me, DemoDataStore store) =>
         {
@@ -74,7 +71,7 @@ public static class EndpointMap
             lock (store.Sync)
             {
                 var u = store.UserById(current.Id);
-                u.FullName = req.FullName.Trim(); u.Phone = req.Phone;
+                u.FullName = req.FullName.Trim(); u.Phone = req.Phone; u.Touch();
                 return new UserDto(u.Id, u.Email, u.FullName, u.Phone, u.Role);
             }
         }).RequireAuthorization();
@@ -183,8 +180,8 @@ public static class EndpointMap
 
         var ai = api.MapGroup("/ai").WithTags("AI assistant").RequireAuthorization();
         ai.MapGet("/mode", (IAIService s) => new { mode = s.Mode });
-        ai.MapPost("/ask", (AiChatRequest r, IAIService s, CancellationToken ct) => { ModelValidator.EnsureValid(r); return s.AskAsync(r, ct); });
-        ai.MapPost("/triage", (TriageBody b, IAIService s, CancellationToken ct) => s.SuggestTriageAsync(b.Title, b.Description, ct));
+        ai.MapPost("/ask", (AiChatRequest r, IAIService s, CancellationToken ct) => { ModelValidator.EnsureValid(r); return s.AskAsync(r, ct); }).WithMetadata(new ReadOnlyPost());
+        ai.MapPost("/triage", (TriageBody b, IAIService s, CancellationToken ct) => s.SuggestTriageAsync(b.Title, b.Description, ct)).WithMetadata(new ReadOnlyPost());
         ai.MapGet("/requests/{id:guid}/summary", async (Guid id, IAIService s, CancellationToken ct) => new { summary = await s.SummariseRequestAsync(id, ct) }).RequireAuthorization(RentCareClaims.StaffPolicy);
 
         return app;

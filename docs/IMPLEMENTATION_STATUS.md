@@ -16,7 +16,7 @@ Legend: ✅ implemented & verified · 🟡 implemented, demo data / not verified
 
 | Feature | Status | Notes |
 |---|---|---|
-| Login / registration (invite code) / forgot password | 🟡 | Demo auth; real Supabase GoTrue calls ⏳ |
+| Login / registration (invite code) / forgot password | ✅ | Supabase Auth through the API; demo auth for local use. Reset emails to outside addresses need custom SMTP |
 | Role-based navigation (tenant / worker / manager) | ✅ | Web blocks non-staff; mobile tab bars per role |
 | Session persistence | ✅ | sessionStorage (web), SecureStorage (MAUI) |
 | Create maintenance request (category, priority, photos, visit date, access) | ✅ | Validation client + server |
@@ -36,8 +36,8 @@ Legend: ✅ implemented & verified · 🟡 implemented, demo data / not verified
 | AI assistant (RAG) | 🟡 | Retrieval-only answers with citations ✅; Semantic Kernel + LLM untested (no key) ⏳; pgvector ⏳ |
 | Caching | ✅ | Memory cache + decorator (API) |
 | Background jobs | 🟡 | Queue + reminder scanner run; email sender only logs ⏳ |
-| Supabase PostgreSQL persistence | ⏳ | `schema.sql` + EF model ready; EF services not written |
-| Supabase Storage | ⏳ | REST client written, untested, not wired to uploads |
+| Supabase PostgreSQL persistence | ✅ | EF Core data session, one transaction per write; see DEPLOYMENT.md |
+| Supabase Storage | ✅ | Private buckets, signed links for photos and documents |
 | Docker | 🟡 | Dockerfiles + compose written; not built (daemon unavailable) |
 | Automated tests | ✅ | 57/57 passing |
 

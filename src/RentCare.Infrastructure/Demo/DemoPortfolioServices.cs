@@ -88,6 +88,9 @@ public sealed class DemoAuthService(DemoDataStore store, DemoOptions options) : 
         // Demo mode: no email is sent. The real implementation calls Supabase /auth/v1/recover via the API.
     }
 
+    public Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default) =>
+        throw new RentCareException("Password reset is not available in demo mode.", "demo_mode", 409);
+
     public Task<AuthSession> RefreshAsync(CancellationToken ct = default) =>
         Session is null ? throw new UnauthenticatedException() : Task.FromResult(SetSession(Session.User));
 

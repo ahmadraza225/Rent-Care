@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using RentCare.Application.Contracts;
 using RentCare.Application.Interfaces;
 using RentCare.Domain.Enums;
+using RentCare.Infrastructure.Server.Supabase;
 
 namespace RentCare.Infrastructure.Server.Background;
 
@@ -64,9 +65,10 @@ public sealed class MaintenanceReminderService(IServiceScopeFactory scopes, IBac
 
     public async Task<int> ScanAsync(CancellationToken ct)
     {
-        using var scope = scopes.CreateScope();
+        await using var scope = scopes.CreateAsyncScope();
         var system = scope.ServiceProvider.GetRequiredService<SystemUserScope>();
         system.Enter();
+        if (scope.ServiceProvider.GetService<SupabaseDataSession>() is { } session) await session.OpenReadAsync(ct);
         var requests = scope.ServiceProvider.GetRequiredService<IMaintenanceRequestService>();
         var open = await requests.QueryAsync(new MaintenanceQuery { OpenOnly = true, PageSize = 200 }, ct);
         var overdue = open.Items.Where(r => r.IsOverdue(DateTimeOffset.UtcNow)).ToList();
@@ -110,14 +112,22 @@ public sealed class SupabaseOptions
     public string? AnonKey { get; set; }
     /// <summary>Service-role key. SERVER ONLY. Never ship to clients.</summary>
     public string? ServiceRoleKey { get; set; }
-    /// <summary>JWT secret used to validate Supabase access tokens (Project Settings → API).</summary>
+    /// <summary>Only for projects that still sign tokens with the legacy shared secret. Leave empty to use the project's public signing keys.</summary>
     public string? JwtSecret { get; set; }
+    /// <summary>Session pooler host, e.g. aws-0-eu-west-1.pooler.supabase.com (Render has no IPv6, so the direct host does not work).</summary>
+    public string? DbHost { get; set; }
+    public int DbPort { get; set; } = 5432;
+    public string? DbUser { get; set; }
+    public string? DbPassword { get; set; }
+    /// <summary>Adds the sample portfolio when the database has no properties.</summary>
+    public bool SeedDemoData { get; set; }
+    /// <summary>Password of the three sample sign-in accounts.</summary>
+    public string? SeedPassword { get; set; }
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Url) && !string.IsNullOrWhiteSpace(ServiceRoleKey);
 }
 
 /// <summary>
 /// Supabase Storage REST client (POST /storage/v1/object/{bucket}/{path}, POST /storage/v1/object/sign/{bucket}/{path}).
-/// Written against the documented API; NOT exercised in this repo because no Supabase project credentials exist yet.
 /// </summary>
 public sealed class SupabaseFileStorage(HttpClient http, SupabaseOptions options) : IFileStorage
 {
@@ -150,6 +160,24 @@ public sealed class SupabaseFileStorage(HttpClient http, SupabaseOptions options
         var body = await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<SignedUrl>(res.Content, ct);
         return $"{options.Url!.TrimEnd('/')}/storage/v1{body!.SignedURL}";
     }
+
+    /// <summary>Signs many files in one call. Files that do not exist are left out.</summary>
+    public async Task<Dictionary<string, string>> GetSignedUrlsAsync(string bucket, IReadOnlyCollection<string> paths, TimeSpan expiresIn, CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, string>();
+        foreach (var batch in paths.Distinct().Chunk(500))
+        {
+            using var req = Request(HttpMethod.Post, $"object/sign/{bucket}");
+            req.Content = System.Net.Http.Json.JsonContent.Create(new { expiresIn = (int)expiresIn.TotalSeconds, paths = batch });
+            using var res = await http.SendAsync(req, ct);
+            res.EnsureSuccessStatusCode();
+            foreach (var item in await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<List<SignedPath>>(res.Content, ct) ?? [])
+                if (item is { Path: { } path, SignedURL: { } url }) result[path] = $"{options.Url!.TrimEnd('/')}/storage/v1{url}";
+        }
+        return result;
+    }
+
+    private sealed record SignedPath(string? Path, string? SignedURL, string? Error);
 
     public async Task DeleteAsync(string bucket, string path, CancellationToken ct = default)
     {

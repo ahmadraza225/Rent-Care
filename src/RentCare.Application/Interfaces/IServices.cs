@@ -20,6 +20,8 @@ public interface IAuthService
     Task<AuthSession> LoginAsync(LoginRequest request, CancellationToken ct = default);
     Task<AuthSession> RegisterAsync(RegisterRequest request, CancellationToken ct = default);
     Task SendPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct = default);
+    /// <summary>Completes the "forgot password" flow.</summary>
+    Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default);
     Task<AuthSession> RefreshAsync(CancellationToken ct = default);
     Task<UserDto> UpdateProfileAsync(UpdateProfileRequest request, CancellationToken ct = default);
     Task LogoutAsync(CancellationToken ct = default);

@@ -8,9 +8,9 @@ RentCare connects **tenants**, **property managers** and **maintenance workers**
 | **Mobile app** (tenants & workers) | .NET MAUI Blazor Hybrid — `src/RentCare.Mobile` (+ browser preview `src/RentCare.Mobile.Preview`) |
 | **API** | ASP.NET Core 10, JWT, SignalR — `src/RentCare.Api` |
 | **Architecture** | Clean Architecture: Domain → Application → Infrastructure → Presentation |
-| **Data** | In-memory **demo data** today; Supabase PostgreSQL schema ready (`database/schema.sql`) |
+| **Data** | Supabase PostgreSQL, Auth and Storage when deployed (`RentCare__DataMode=Supabase`); in-memory **demo data** for local development |
 
-> ⚠️ **Demo environment.** Out of the box every app runs on fictional in-memory demo data — nothing is stored in Supabase yet. See **[docs/AHMED_BACKEND_HANDOFF.md](docs/AHMED_BACKEND_HANDOFF.md)** for the backend integration plan.
+> **Deployment:** Supabase + Render, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**. Without configuration, every app still runs locally on fictional in-memory demo data.
 
 ## Quick start
 

@@ -57,6 +57,18 @@ public sealed class DemoDataStore
         Seed();
     }
 
+    private DemoDataStore(bool seed)
+    {
+        _now = DateTimeOffset.UtcNow;
+        if (seed) Seed();
+    }
+
+    /// <summary>A store without demo data. The API fills it from Supabase PostgreSQL.</summary>
+    public static DemoDataStore CreateEmpty() => new(seed: false);
+
+    /// <summary>Continues RC-#### numbering after the highest reference already in the database.</summary>
+    public void ContinueReferencesAfter(int last) => _referenceSeq = Math.Max(1000, last);
+
     public string NextReference() => $"RC-{Interlocked.Increment(ref _referenceSeq)}";
 
     public static Guid IdFor(string key)

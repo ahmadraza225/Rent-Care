@@ -13,6 +13,8 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 // wwwroot/appsettings.json → "RentCare": { "DataMode": "Demo" | "Api", "ApiBaseUrl": "..." }
 var options = new RentCareClientOptions();
 builder.Configuration.GetSection("RentCare").Bind(options);
+// An empty ApiBaseUrl means "same site as this app" (the Render deployment)
+if (string.IsNullOrWhiteSpace(options.ApiBaseUrl)) options.ApiBaseUrl = new Uri(new Uri(builder.HostEnvironment.BaseAddress), "/").ToString();
 
 builder.Services.AddRentCareClient(options);
 builder.Services.AddSingleton(new UiEnvironment { IsDemo = options.DataMode == DataMode.Demo, HostName = "Web dashboard (Blazor WebAssembly PWA)" });

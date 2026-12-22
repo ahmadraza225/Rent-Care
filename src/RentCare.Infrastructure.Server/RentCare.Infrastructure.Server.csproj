@@ -11,4 +11,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.SemanticKernel" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\database\schema.sql" LogicalName="schema.sql" />
+  </ItemGroup>
 </Project>

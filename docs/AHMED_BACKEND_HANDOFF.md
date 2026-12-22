@@ -5,6 +5,8 @@
 
 Everything in this document is accurate as of the handoff commit. Where something is **not** done, it says so.
 
+> **Update (22 December 2026):** Supabase is now connected. This document describes the state before that work; [DEPLOYMENT.md](DEPLOYMENT.md) describes the current setup.
+
 ---
 
 ## A. Project overview
