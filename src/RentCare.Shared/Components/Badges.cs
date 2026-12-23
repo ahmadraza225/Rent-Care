@@ -49,28 +49,29 @@ public static class Tones
         NoticeCategory.Maintenance => "amber",
         NoticeCategory.Safety => "red",
         NoticeCategory.Event => "violet",
-        _ => "blue"
+        _ => "slate"
     };
 
     /// <summary>Hex colours for charts, aligned with the badge tones.</summary>
     public static string ChartColor(string? key) => key switch
     {
-        nameof(RequestStatus.Submitted) => "#c9b3bb",
-        nameof(RequestStatus.UnderReview) => "#243a66",
-        nameof(RequestStatus.Assigned) => "#d1305f",
-        nameof(RequestStatus.Accepted) => "#881144",
-        nameof(RequestStatus.InProgress) => "#ec8499",
-        nameof(RequestStatus.Completed) => "#ff69b4",
+        nameof(RequestStatus.Submitted) => "#8b8b98",
+        nameof(RequestStatus.UnderReview) => "#6554c0",
+        nameof(RequestStatus.Assigned) => "#9b1c3f",
+        nameof(RequestStatus.Accepted) => "#0e7490",
+        nameof(RequestStatus.InProgress) => "#d08a1d",
+        nameof(RequestStatus.Completed) => "#3f8fb0",
         nameof(RequestStatus.Approved) => "#2f8a5b",
-        nameof(RequestStatus.Reopened) => "#e0763a",
-        nameof(Priority.Emergency) => "#800021",
-        nameof(Priority.High) => "#ec8499",
-        nameof(Priority.Medium) => "#d1305f",
-        nameof(Priority.Low) => "#c9b3bb",
-        _ => "#d1305f"
+        nameof(RequestStatus.Reopened) => "#c2570c",
+        nameof(RequestStatus.Rejected) => "#b42318",
+        nameof(Priority.Emergency) => "#b42318",
+        nameof(Priority.High) => "#d08a1d",
+        nameof(Priority.Medium) => "#8b8b98",
+        nameof(Priority.Low) => "#d3d3da",
+        _ => "#9b1c3f"
     };
 
-    public static readonly string[] Series = ["#800021", "#881144", "#d1305f", "#ec8499", "#ff69b4", "#243a66", "#f4c3cf", "#4a0717", "#c9b3bb"];
+    public static readonly string[] Series = ["#9b1c3f", "#0e7490", "#d08a1d", "#6554c0", "#2f8a5b", "#8b8b98", "#3f8fb0", "#c2570c", "#d3d3da"];
 
     public static string AvatarColor(string name) => "c" + ((name.Aggregate(7, (h, c) => unchecked(h * 31 + c)) % 5 + 5) % 5 + 1);
 }

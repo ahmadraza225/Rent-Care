@@ -32,11 +32,37 @@ public sealed class ApiAuthService : IAuthService
     public ApiAuthService(ApiClient api, ApiSessionStore sessions)
     {
         _api = api; _sessions = sessions;
-        _api.RefreshHandler = async () =>
+        _api.RefreshHandler = RenewAsync;
+        _sessions.FreshToken = async () =>
         {
-            try { await RefreshAsync(); return true; }
-            catch (RentCareException) { await LogoutAsync(); return false; }
+            try { if (Session is { } s && s.ExpiresAt < DateTimeOffset.UtcNow.AddMinutes(1)) await RenewAsync(s.AccessToken); }
+            catch (RentCareException) { /* offline: the caller retries later */ }
+            return Session?.AccessToken;
         };
+    }
+
+    private readonly object _renewLock = new();
+    private Task<bool>? _renewing;
+
+    /// <summary>
+    /// Renews the session once, however many requests found out at the same time that it has expired: a refresh token works a single time.
+    /// Only a refusal by the server signs the user out; a connection problem keeps the session.
+    /// </summary>
+    private Task<bool> RenewAsync(string refusedToken)
+    {
+        lock (_renewLock)
+        {
+            if (Session is null) return Task.FromResult(false);
+            if (Session.AccessToken != refusedToken) return Task.FromResult(true); // already renewed
+            return _renewing is { IsCompleted: false } running ? running : _renewing = RunAsync();
+        }
+
+        async Task<bool> RunAsync()
+        {
+            await Task.Yield();
+            try { await RefreshAsync(); return true; }
+            catch (UnauthenticatedException) { Clear(); return false; }
+        }
     }
 
     public AuthSession? Session => _sessions.Session;
@@ -53,20 +79,24 @@ public sealed class ApiAuthService : IAuthService
             var accounts = await _api.GetAsync<List<DemoAccountDto>>("api/auth/demo-accounts", ct);
             DemoAccounts = accounts.Select(a => (a.Label, a.Email, a.Role)).ToList();
         }
-        catch (RentCareException) { DemoAccounts = []; }
+        catch (Exception) { DemoAccounts = []; }
+        if (DemoAccounts.Count > 0) AuthStateChanged?.Invoke();
     }
 
     public async Task<AuthSession> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
         ModelValidator.EnsureValid(request);
-        return Set(await _api.PostAsync<AuthSession>("api/auth/login", request, ct));
+        return Set(await _api.PostPublicAsync<AuthSession>("api/auth/login", request, ct));
     }
 
     public async Task<AuthSession> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
         ModelValidator.EnsureValid(request);
-        return Set(await _api.PostAsync<AuthSession>("api/auth/register", request, ct));
+        return Set(await _api.PostPublicAsync<AuthSession>("api/auth/register", request, ct));
     }
+
+    public Task<IReadOnlyList<AvailableHomeDto>> GetAvailableHomesAsync(CancellationToken ct = default) =>
+        _api.GetAsync<IReadOnlyList<AvailableHomeDto>>("api/auth/available-homes", ct);
 
     public Task SendPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct = default) =>
         _api.PostAsync("api/auth/forgot-password", request, ct);
@@ -77,8 +107,7 @@ public sealed class ApiAuthService : IAuthService
     public async Task<AuthSession> RefreshAsync(CancellationToken ct = default)
     {
         var current = Session ?? throw new UnauthenticatedException();
-        _sessions.Session = null; // avoid sending the expired token
-        return Set(await _api.PostAsync<AuthSession>("api/auth/refresh", new { refreshToken = current.RefreshToken }, ct));
+        return Set(await _api.PostPublicAsync<AuthSession>("api/auth/refresh", new { refreshToken = current.RefreshToken }, ct));
     }
 
     public async Task<UserDto> UpdateProfileAsync(UpdateProfileRequest request, CancellationToken ct = default)
@@ -88,10 +117,22 @@ public sealed class ApiAuthService : IAuthService
         return user;
     }
 
-    public async Task LogoutAsync(CancellationToken ct = default)
+    public Task LogoutAsync(CancellationToken ct = default)
     {
-        try { if (Session is not null) await _api.PostAsync("api/auth/logout", null, ct); }
-        catch (RentCareException) { /* best effort */ }
+        var token = Session?.AccessToken;
+        Clear(); // signing out never waits for the server
+        if (token is not null) _ = RevokeAsync(token);
+        return Task.CompletedTask;
+    }
+
+    private async Task RevokeAsync(string token)
+    {
+        try { await _api.PostWithTokenAsync("api/auth/logout", token); }
+        catch (Exception) { /* best effort */ }
+    }
+
+    private void Clear()
+    {
         _sessions.Session = null;
         AuthStateChanged?.Invoke();
     }
@@ -111,6 +152,13 @@ public sealed class ApiAuthService : IAuthService
     }
 
     public sealed record DemoAccountDto(string Label, string Email, UserRole Role);
+}
+
+public sealed class ApiInvitationService(ApiClient api) : IInvitationService
+{
+    public Task<IReadOnlyList<InvitationDto>> GetAllAsync(CancellationToken ct = default) => api.GetAsync<IReadOnlyList<InvitationDto>>("api/invitations", ct);
+    public Task<InvitationDto> CreateAsync(CreateInvitationRequest request, CancellationToken ct = default) => api.PostAsync<InvitationDto>("api/invitations", request, ct);
+    public Task RevokeAsync(string code, CancellationToken ct = default) => api.DeleteAsync($"api/invitations/{Uri.EscapeDataString(code)}", ct);
 }
 
 public sealed class ApiPropertyService(ApiClient api) : IPropertyService

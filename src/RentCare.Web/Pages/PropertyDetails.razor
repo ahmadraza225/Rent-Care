@@ -21,10 +21,10 @@ else
     </PageHeader>
 
     <div class="grid grid-kpi mb-16">
-        <KpiCard Label="Units" Value="@property.TotalUnits.ToString()" Icon="door" Hint="@Display.Label(property.Type)" />
-        <KpiCard Label="Occupied" Value="@property.OccupiedUnits.ToString()" Icon="users" Tone="green" Hint="@($"{property.OccupancyRate:P0} occupancy")" />
-        <KpiCard Label="Vacant" Value="@property.VacantUnits.ToString()" Icon="key" Hint="Including units under maintenance" />
-        <KpiCard Label="Open requests" Value="@property.OpenRequests.ToString()" Icon="clipboard" Tone="accent" Href="@($"maintenance?propertyId={property.Id}&open=true")" Hint="View in maintenance" />
+        <KpiCard Label="Units" Value="@property.TotalUnits.ToString()" Hint="@Display.Label(property.Type)" />
+        <KpiCard Label="Occupied" Value="@property.OccupiedUnits.ToString()" Hint="@($"{property.OccupancyRate:P0} occupancy")" />
+        <KpiCard Label="Vacant" Value="@property.VacantUnits.ToString()" Hint="Including units under maintenance" />
+        <KpiCard Label="Open requests" Value="@property.OpenRequests.ToString()" Href="@($"maintenance?propertyId={property.Id}&open=true")" Hint="View in maintenance" />
     </div>
 
     <div class="grid grid-main-side">

@@ -1,4 +1,6 @@
 @typeparam T
+@implements IDisposable
+@inject IRealtimeClient Realtime
 @* Wraps an async load with consistent loading / error / empty states. Call Reload() after mutations. *@
 @if (loading && (!KeepContentWhileReloading || value is null))
 {
@@ -34,7 +36,47 @@ else if (value is not null)
 
     public T? Value => value;
 
-    protected override Task OnInitializedAsync() => Reload();
+    private bool refreshQueued;
+
+    protected override Task OnInitializedAsync()
+    {
+        Realtime.EventReceived += OnLiveUpdate;
+        return Reload();
+    }
+
+    /// <summary>Something changed on the server: fetch again quietly, once for a burst of events.</summary>
+    private void OnLiveUpdate(RealtimeEvent e) => Refresh();
+
+    /// <summary>Fetches again without showing the loading state. What is on screen stays if that fails.</summary>
+    public void Refresh()
+    {
+        if (refreshQueued) return;
+        refreshQueued = true;
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Delay(500);
+            refreshQueued = false;
+            if (disposed || loading) return;
+            try
+            {
+                var token = (cts ??= new CancellationTokenSource()).Token;
+                var result = await Load(token);
+                if (disposed || token.IsCancellationRequested) return;
+                value = result; error = null;
+                await OnLoaded.InvokeAsync(result);
+                StateHasChanged();
+            }
+            catch (Exception) { /* keep showing what we have */ }
+        });
+    }
+
+    private bool disposed;
+    public void Dispose()
+    {
+        disposed = true;
+        Realtime.EventReceived -= OnLiveUpdate;
+        cts?.Cancel();
+    }
 
     public async Task Reload()
     {

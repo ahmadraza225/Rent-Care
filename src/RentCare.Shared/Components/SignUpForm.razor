@@ -1,0 +1,134 @@
+@inject IAuthService Auth
+@inject SignInRouter Router
+@inject SessionPersistence Persistence
+<EditForm Model="model" OnValidSubmit="SubmitAsync" FormName="sign-up">
+    <DataAnnotationsValidator />
+    <div class="stack">
+        <fieldset class="role-select">
+            <legend class="field-label">I am a</legend>
+            @foreach (var (role, label, text) in Roles)
+            {
+                <label class="@(model.Role == role ? "selected" : "")">
+                    <input type="radio" name="role" checked="@(model.Role == role)" @onchange="() => SetRole(role)" />
+                    <span><strong>@label</strong><span>@text</span></span>
+                </label>
+            }
+        </fieldset>
+
+        <FormField Label="Full name" For="name"><InputText id="name" class="input" autocomplete="name" @bind-Value="model.FullName" /><ValidationMessage For="() => model.FullName" /></FormField>
+        <FormField Label="Email" For="email"><InputText id="email" class="input" type="email" autocomplete="email" @bind-Value="model.Email" /><ValidationMessage For="() => model.Email" /></FormField>
+        <FormField Label="Phone (optional)" For="phone"><InputText id="phone" class="input" type="tel" autocomplete="tel" @bind-Value="model.Phone" /><ValidationMessage For="() => model.Phone" /></FormField>
+
+        @if (model.Role == UserRole.Tenant && !useCode)
+        {
+            <FormField Label="Your home" For="home">
+                @if (homes is null && homesError is null) { <p class="small muted"><span class="spinner" style="width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> Loading homes…</p> }
+                else if (homesError is not null) { <p class="small muted">@homesError <button type="button" class="link" @onclick="LoadHomesAsync">Try again</button></p> }
+                else if (homes!.Count == 0) { <p class="small muted">No vacant homes right now. Ask your property manager for an invitation code.</p> }
+                else
+                {
+                    <InputSelect id="home" class="select" @bind-Value="model.UnitId">
+                        <option value="">Choose your home</option>
+                        @foreach (var building in homes.GroupBy(h => $"{h.PropertyName}, {h.City}"))
+                        {
+                            <optgroup label="@building.Key">
+                                @foreach (var h in building) {<option value="@h.UnitId">Unit @h.UnitNumber · @(h.Bedrooms == 0 ? "studio" : $"{h.Bedrooms} bed") · £@h.MonthlyRent.ToString("0")/month</option>}
+                            </optgroup>
+                        }
+                    </InputSelect>
+                }
+            </FormField>
+        }
+        else if (model.Role == UserRole.Worker && !useCode)
+        {
+            <div class="field">
+                <span class="field-label">What work do you do?</span>
+                <div class="chip-select">
+                    @foreach (var c in Enum.GetValues<MaintenanceCategory>())
+                    {
+                        <button type="button" class="chip @(model.Specialisations.Contains(c) ? "selected" : "")" aria-pressed="@(model.Specialisations.Contains(c) ? "true" : "false")" @onclick="() => Toggle(c)">@Display.Label(c)</button>
+                    }
+                </div>
+            </div>
+            <FormField Label="Company (optional)" For="company"><InputText id="company" class="input" autocomplete="organization" @bind-Value="model.CompanyName" /><ValidationMessage For="() => model.CompanyName" /></FormField>
+        }
+        @if (useCode || model.Role == UserRole.Manager)
+        {
+            <FormField Label="Invitation code" For="code" Hint="A manager creates codes in the dashboard under Settings.">
+                <InputText id="code" class="input" style="text-transform:uppercase" autocomplete="off" @bind-Value="model.InviteCode" />
+                <ValidationMessage For="() => model.InviteCode" />
+            </FormField>
+        }
+        @if (model.Role != UserRole.Manager)
+        {
+            <button type="button" class="link small" style="align-self:flex-start" @onclick="() => { useCode = !useCode; model.InviteCode = null; }">@(useCode ? "I don't have a code" : "I have an invitation code")</button>
+        }
+
+        <div class="form-grid">
+            <FormField Label="Password" For="new-password" Hint="At least 6 characters"><InputText id="new-password" class="input" type="password" autocomplete="new-password" @bind-Value="model.Password" /><ValidationMessage For="() => model.Password" /></FormField>
+            <FormField Label="Repeat password" For="repeat-password"><InputText id="repeat-password" class="input" type="password" autocomplete="new-password" @bind-Value="model.ConfirmPassword" /><ValidationMessage For="() => model.ConfirmPassword" /></FormField>
+        </div>
+        <div class="field">
+            <label class="check"><InputCheckbox @bind-Value="model.AcceptTerms" />I agree to the terms of use and privacy notice</label>
+            <ValidationMessage For="() => model.AcceptTerms" />
+        </div>
+        @if (error is not null) {<div class="alert alert-danger" role="alert"><Icon Name="alert" Size="16" /><span>@error</span></div>}
+        <button class="btn btn-primary btn-lg btn-block" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}Create account</button>
+        <p class="small muted">Already have an account? <a href="login">Sign in</a></p>
+    </div>
+</EditForm>
+@code {
+    private static readonly (UserRole Role, string Label, string Text)[] Roles =
+    [
+        (UserRole.Tenant, "Tenant", "Report and follow repairs"),
+        (UserRole.Worker, "Maintenance worker", "Receive and complete jobs"),
+        (UserRole.Manager, "Property manager", "Needs an invitation code"),
+    ];
+
+    private readonly RegisterRequest model = new() { Role = UserRole.Tenant };
+    private IReadOnlyList<AvailableHomeDto>? homes;
+    private string? error, homesError;
+    private bool busy, useCode;
+
+    protected override Task OnInitializedAsync() => Auth.IsAuthenticated ? Router.GoAsync() : LoadHomesAsync();
+
+    private async Task LoadHomesAsync()
+    {
+        homesError = null;
+        try { homes = await Auth.GetAvailableHomesAsync(); }
+        catch (Exception ex) { homesError = ErrorText.From(ex); }
+    }
+
+    private void SetRole(UserRole role) { model.Role = role; model.InviteCode = null; useCode = false; error = null; }
+
+    private void Toggle(MaintenanceCategory c)
+    {
+        if (!model.Specialisations.Remove(c)) model.Specialisations.Add(c);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy) return;
+        error = null;
+        model.InviteCode = string.IsNullOrWhiteSpace(model.InviteCode) ? null : model.InviteCode.Trim().ToUpperInvariant();
+        error = model.InviteCode is not null ? null
+            : useCode || model.Role == UserRole.Manager ? "Enter your invitation code."
+            : model.Role == UserRole.Tenant && model.UnitId is null ? "Choose your home."
+            : model.Role == UserRole.Worker && model.Specialisations.Count == 0 ? "Choose at least one kind of work." : null;
+        if (error is not null) return;
+
+        busy = true;
+        try
+        {
+            Persistence.Remember = true;
+            await Auth.RegisterAsync(model);
+            await Router.GoAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ErrorText.From(ex);
+            if (model.Role == UserRole.Tenant && !useCode) { model.UnitId = null; await LoadHomesAsync(); }
+        }
+        finally { busy = false; }
+    }
+}

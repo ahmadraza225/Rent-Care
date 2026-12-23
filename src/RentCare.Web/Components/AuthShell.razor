@@ -1,0 +1,30 @@
+@* Sign-in and sign-up frame: the form, and an example of what the product does. *@
+<div class="auth-page">
+    <main class="auth-main">
+        <div class="auth-card">
+            <a class="wordmark" href="login"><span class="brand-mark"><Icon Name="home" Size="15" Stroke="2.4" /></span>RentCare</a>
+            <h1>@Title</h1>
+            <p class="lead">@Lead</p>
+            @ChildContent
+        </div>
+    </main>
+    <aside class="auth-aside" aria-hidden="true">
+        <div class="ticket">
+            <div class="ticket-head"><span class="mono">RC-1043</span><span>Maple House · 2A</span></div>
+            <h2>Kitchen tap dripping</h2>
+            <p>Slow drip from the mixer tap, about one drop every second.</p>
+            <ol>
+                <li><b>Reported</b><span>Usman, with 1 photo</span><time>Mon 09:12</time></li>
+                <li><b>Assigned</b><span>James Carter, plumbing</span><time>Mon 09:40</time></li>
+                <li><b>Visit</b><span>Cartridge replaced</span><time>Tue 14:05</time></li>
+                <li class="now"><b>Approved</b><span>Ahmed Raza</span><time>Tue 14:31</time></li>
+            </ol>
+        </div>
+        <p class="auth-note">Tenants report a problem, managers assign it, workers fix it. Everyone sees the same request.</p>
+    </aside>
+</div>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Lead { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

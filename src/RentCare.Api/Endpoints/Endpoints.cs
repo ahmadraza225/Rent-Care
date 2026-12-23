@@ -44,6 +44,7 @@ public static class EndpointMap
         var noTx = new SupabaseSetup.NoDataTransaction();
         auth.MapPost("/login", (LoginRequest req, IAuthBackend backend, CancellationToken ct) => { ModelValidator.EnsureValid(req); return backend.LoginAsync(req, ct); }).WithMetadata(noTx);
         auth.MapPost("/register", (RegisterRequest req, IAuthBackend backend, CancellationToken ct) => { ModelValidator.EnsureValid(req); return backend.RegisterAsync(req, ct); }).WithMetadata(noTx);
+        auth.MapGet("/available-homes", (DemoDataStore store) => { lock (store.Sync) return store.AvailableHomes(); });
         auth.MapPost("/refresh", (RefreshBody body, IAuthBackend backend, CancellationToken ct) => backend.RefreshAsync(body.RefreshToken, ct)).WithMetadata(noTx);
         auth.MapPost("/forgot-password", async (ForgotPasswordRequest req, IAuthBackend backend, CancellationToken ct) =>
         {
@@ -75,6 +76,11 @@ public static class EndpointMap
                 return new UserDto(u.Id, u.Email, u.FullName, u.Phone, u.Role);
             }
         }).RequireAuthorization();
+
+        var invitations = api.MapGroup("/invitations").WithTags("Invitations").RequireAuthorization(RentCareClaims.StaffPolicy);
+        invitations.MapGet("/", (IInvitationService s, CancellationToken ct) => s.GetAllAsync(ct));
+        invitations.MapPost("/", (CreateInvitationRequest r, IInvitationService s, CancellationToken ct) => s.CreateAsync(r, ct));
+        invitations.MapDelete("/{code}", async (string code, IInvitationService s, CancellationToken ct) => { await s.RevokeAsync(code, ct); return Results.NoContent(); });
 
         // ───────────── Properties & units ─────────────
         var props = api.MapGroup("/properties").WithTags("Properties").RequireAuthorization();

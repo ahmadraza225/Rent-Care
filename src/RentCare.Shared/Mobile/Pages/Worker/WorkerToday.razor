@@ -4,7 +4,7 @@
 @inject ToastService Toasts
 
 <PageTitle>Today · RentCare</PageTitle>
-<MAppBar Title="RentCare Pro" Dark="true">
+<MAppBar Title="RentCare" Dark="true">
     <Actions><a class="icon-btn" href="notifications" aria-label="Notifications"><Icon Name="bell" Size="21" /></a></Actions>
 </MAppBar>
 <div class="m-content">
@@ -42,9 +42,9 @@
             @foreach (var j in context.TodaySchedule) { <MJobCard Job="j" /> }
         </div>
 
-        <a class="m-cta" href="worker/jobs" style="background:linear-gradient(120deg,#800021,#881144)">
-            <span class="ci"><Icon Name="wrench" Size="20" /></span>
-            <div class="grow"><strong>All assigned jobs</strong><span>Only jobs assigned to you are shown</span></div>
+        <a class="m-cta" href="worker/jobs">
+            
+            <div class="grow"><strong>All assigned jobs</strong><span>Everything waiting, in progress and done</span></div>
             <Icon Name="chevron-right" Size="20" />
         </a>
     </Loadable>

@@ -26,12 +26,13 @@ public static class MauiProgram
         builder.Services.AddMauiBlazorWebView();
 
         builder.Services.AddRentCareClient(ClientOptions);
-        builder.Services.AddSingleton(new UiEnvironment { IsDemo = ClientOptions.DataMode == DataMode.Demo, HostName = ".NET MAUI Blazor Hybrid" });
+        builder.Services.AddSingleton(new UiEnvironment { IsMobileApp = true, IsDemo = ClientOptions.DataMode == DataMode.Demo, HostName = ".NET MAUI Blazor Hybrid" });
         builder.Services.AddSingleton<ToastService>();
 
         // Device storage: session in SecureStorage, offline cache + outbox in SQLite
         builder.Services.AddSingleton<ISessionStore, SecureSessionStore>();
         builder.Services.AddSingleton<SessionPersistence>();
+        builder.Services.AddScoped<SignInRouter>();
         builder.Services.AddSingleton<IOfflineStore>(_ => SqliteOfflineStore.ForFile(Path.Combine(FileSystem.AppDataDirectory, "rentcare-offline.db")));
         builder.Services.AddSingleton<OfflineSyncService>();
         builder.Services.AddSingleton<ISyncService>(sp => sp.GetRequiredService<OfflineSyncService>());
@@ -51,6 +52,7 @@ public static class MauiProgram
 /// <summary>Session persistence using the platform keychain/keystore.</summary>
 public sealed class SecureSessionStore : ISessionStore
 {
+    public bool Remember { get; set; } = true;
     public Task<string?> GetAsync(string key) => SecureStorage.Default.GetAsync(key);
     public Task SetAsync(string key, string value) => SecureStorage.Default.SetAsync(key, value);
     public Task RemoveAsync(string key) { SecureStorage.Default.Remove(key); return Task.CompletedTask; }

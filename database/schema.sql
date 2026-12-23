@@ -242,7 +242,7 @@ create table if not exists public.document_chunks (
 create table if not exists public.invite_codes (
     id           uuid primary key default gen_random_uuid(),
     code         text not null unique check (char_length(code) between 6 and 12),
-    role         text not null check (role in ('Tenant','Worker')),
+    role         text not null constraint invite_codes_role_check check (role in ('Tenant','Worker','Manager')),
     unit_id      uuid references public.units(id) on delete cascade,
     used_at      timestamptz,
     created_at   timestamptz not null default now(),

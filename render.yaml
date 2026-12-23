@@ -20,8 +20,6 @@ services:
         value: postgres.urubpvcwrbnyduitmxmf
       - key: Supabase__SeedDemoData
         value: "true"
-      - key: Supabase__SeedPassword # sign-in password of the sample accounts; see the Environment tab
-        generateValue: true
       - key: Supabase__DbPassword
         sync: false
       - key: Supabase__ServiceRoleKey

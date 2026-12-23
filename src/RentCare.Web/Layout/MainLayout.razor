@@ -6,10 +6,15 @@
 @inject IMaintenanceRequestService Requests
 @inject IRealtimeClient Realtime
 @inject ToastService Toasts
+@inject SignInRouter Router
 
 @if (Auth.CurrentUser is not { } me)
 {
     <LoadingState Message="Redirecting to sign in…" />
+}
+else if (Router.BelongsElsewhere)
+{
+    <LoadingState Message="Opening your app…" />
 }
 else if (me.Role is not (UserRole.Manager or UserRole.Admin))
 {
@@ -29,8 +34,7 @@ else
     <div class="app-shell @(navOpen ? "nav-open" : "")">
         <aside class="sidebar" aria-label="Main navigation">
             <div class="sidebar-brand">
-                <span class="brand-mark"><Icon Name="home" Size="17" Stroke="2.3" /></span>
-                <div><span class="brand-name">RentCare</span><span class="brand-sub">Property management</span></div>
+                <span class="brand-mark"><Icon Name="home" Size="15" Stroke="2.4" /></span><span class="brand-name">RentCare</span>
             </div>
             <nav class="sidebar-nav" @onclick="() => navOpen = false">
                 <NavLink class="nav-link" href="" Match="NavLinkMatch.All"><Icon Name="grid" Size="17" />Overview</NavLink>
@@ -51,13 +55,13 @@ else
                     @if (unread > 0) {<span class="nav-count">@unread</span>}</NavLink>
                 <div class="nav-section">Insights</div>
                 <NavLink class="nav-link" href="reports"><Icon Name="chart" Size="17" />Reports</NavLink>
-                <NavLink class="nav-link" href="assistant"><Icon Name="sparkles" Size="17" />AI assistant</NavLink>
+                <NavLink class="nav-link" href="assistant"><Icon Name="message" Size="17" />Assistant</NavLink>
                 <NavLink class="nav-link" href="settings"><Icon Name="settings" Size="17" />Settings</NavLink>
             </nav>
             <div class="sidebar-footer">
                 <a href="profile" title="Profile"><Avatar Name="@me.FullName" /></a>
                 <div class="who"><strong>@me.FullName</strong><span>@Display.Label(me.Role)</span></div>
-                <button class="icon-btn" style="color:#8796ad" title="Sign out" aria-label="Sign out" @onclick="SignOut"><Icon Name="logout" Size="17" /></button>
+                <button class="icon-btn" title="Sign out" aria-label="Sign out" @onclick="SignOut"><Icon Name="logout" Size="17" /></button>
             </div>
         </aside>
         <div class="main">
@@ -65,16 +69,15 @@ else
             <header class="topbar">
                 <button class="icon-btn menu-toggle" aria-label="Open navigation" @onclick="() => navOpen = !navOpen"><Icon Name="menu" Size="20" /></button>
                 <form class="global-search" @onsubmit="GlobalSearch">
-                    <div class="input-icon"><Icon Name="search" Size="16" /><input class="input" style="height:36px" placeholder="Search requests by reference, title, tenant or unit…" @bind="searchText" aria-label="Search requests" /></div>
+                    <div class="input-icon"><Icon Name="search" Size="16" /><input class="input" placeholder="Search requests" @bind="searchText" aria-label="Search requests" /></div>
                 </form>
                 <div class="topbar-actions">
-                    <a class="btn btn-sm btn-ghost" href="assistant"><Icon Name="sparkles" Size="15" />Ask AI</a>
                     <NotificationBell />
                     <a href="profile" class="icon-btn" title="Profile" aria-label="Profile"><Icon Name="user" Size="18" /></a>
                 </div>
             </header>
             <main class="content">
-                @Body
+                <SafeArea>@Body</SafeArea>
             </main>
         </div>
     </div>
@@ -91,6 +94,7 @@ else
         Notifications.NotificationsChanged += OnNotificationsChanged;
         Realtime.EventReceived += OnRealtime;
         if (!Auth.IsAuthenticated) { RedirectToLogin(); return; }
+        if (Router.BelongsElsewhere) { await Router.GoAsync(); return; }
         await Realtime.ConnectAsync();
         await RefreshCountersAsync();
     }
@@ -98,6 +102,7 @@ else
     private void RedirectToLogin()
     {
         var relative = Nav.ToBaseRelativePath(Nav.Uri);
+        if (relative.StartsWith("login") || relative.StartsWith("register")) return;
         Nav.NavigateTo(string.IsNullOrEmpty(relative) ? "login" : $"login?returnUrl={Uri.EscapeDataString(relative)}");
     }
 

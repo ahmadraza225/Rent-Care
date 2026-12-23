@@ -115,7 +115,11 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 var app = builder.Build();
 
 // RentCareException → RFC 7807 problem details (+ field errors for validation)
-app.UseExceptionHandler(handler => handler.Run(async ctx =>
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    // A wrong password or an invalid form is a normal answer, not a server error
+    SuppressDiagnosticsCallback = c => c.Exception is RentCareException or BadHttpRequestException or OperationCanceledException,
+    ExceptionHandler = async ctx =>
 {
     var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
     var (status, title, code) = ex switch
@@ -132,7 +136,7 @@ app.UseExceptionHandler(handler => handler.Run(async ctx =>
         ["errors"] = (ex as ValidationFailedException)?.Errors
     };
     await ctx.Response.WriteAsJsonAsync(problem, RentCareJson.Options, "application/problem+json");
-}));
+}});
 
 var hasWebApps = app.TryUseWebApps();
 

@@ -1,7 +1,7 @@
 <div class="row" style="padding:8px 0;border-bottom:1px solid var(--rc-border)">
     <span class="li-icon"><Icon Name="@Icon" Size="16" /></span>
     <div class="grow"><div class="small strong">@Label</div><div class="xs subtle">@Value@if (Note is not null) {<span> · @Note</span>}</div></div>
-    <Badge Tone="@(Ok ? "green" : "amber")" Dot="true">@(Ok ? "Connected" : "Demo / pending")</Badge>
+    <Badge Tone="@(Ok ? "green" : "amber")" Dot="true">@(Ok ? "Connected" : "Not connected")</Badge>
 </div>
 @code {
     [Parameter] public string Icon { get; set; } = "dot";

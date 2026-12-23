@@ -11,7 +11,10 @@ namespace RentCare.Infrastructure.Demo;
 /// </summary>
 public sealed class DemoDataStore
 {
-    public const string DemoPassword = "Demo@123";
+    /// <summary>Password of every sample account.</summary>
+    public const string DemoPassword = "111111";
+    public const string OwnerEmail = "ahmedraza225@gmail.com";
+    public const string OwnerTenantEmail = "usman@gmail.com";
     public const string ManagerEmail = "sarah.mitchell@rentcare.demo";
     public const string TenantEmail = "emma.clarke@rentcare.demo";
     public const string WorkerEmail = "james.carter@rentcare.demo";
@@ -97,6 +100,14 @@ public sealed class DemoDataStore
         Tenancies.Where(t => t.UnitId == unitId && t.IsActive).OrderByDescending(t => t.StartDate).FirstOrDefault();
     public WorkOrder? WorkOrderFor(Guid requestId) =>
         WorkOrders.Where(w => w.MaintenanceRequestId == requestId).OrderByDescending(w => w.CreatedAt).FirstOrDefault();
+
+    /// <summary>Homes a new tenant can choose on the sign-up page.</summary>
+    public IReadOnlyList<Application.Contracts.AvailableHomeDto> AvailableHomes() =>
+        (from u in Units
+         where u.Status == UnitStatus.Vacant && ActiveTenancyForUnit(u.Id) is null
+         join p in Properties on u.PropertyId equals p.Id
+         orderby p.Name, u.UnitNumber
+         select new Application.Contracts.AvailableHomeDto(u.Id, p.Name, p.City, u.UnitNumber, u.Bedrooms, u.MonthlyRent)).ToList();
 
     public void Audit(Guid? userId, string action, string entityType, Guid? entityId, string? details = null) =>
         AuditLogs.Add(new AuditLog { UserId = userId, Action = action, EntityType = entityType, EntityId = entityId, Details = details });
@@ -269,6 +280,96 @@ public sealed class DemoDataStore
 
         InviteCodes["WELCOME24"] = (UserRole.Tenant, Units.First(u => u.Status == UnitStatus.Vacant).Id);
         InviteCodes["CREW2026"] = (UserRole.Worker, null);
+        AddShowcaseData();
+    }
+
+    /// <summary>
+    /// The project owners' accounts plus a wider portfolio. Also runs once on an existing database (SupabaseBootstrapper),
+    /// so it only adds what is missing. Accounts added here get <see cref="DemoPassword"/>.
+    /// </summary>
+    public void AddShowcaseData()
+    {
+        if (Properties.Any(p => p.Id == IdFor("property:mpl"))) return;
+        var rng = new Random(225);
+        var before = Users.ToHashSet();
+
+        var ahmed = Users.FirstOrDefault(u => u.Email.Equals(OwnerEmail, StringComparison.OrdinalIgnoreCase))
+                    ?? AddUser("ahmed", "Ahmed Raza", OwnerEmail, "+44 161 555 0225", UserRole.Manager, daysAgo: 365);
+
+        var maple = AddProperty("mpl", "Maple House", "MPL", "21 Maple Street", "Liverpool", "L1 5DN", PropertyType.ApartmentBuilding, 2019,
+            "Modern city-centre apartments with a roof terrace and secure cycle storage.", floors: 4, perFloor: 4, rng, ahmed.Id);
+        var station = AddProperty("stn", "Station Yard", "STN", "8 Station Approach", "York", "YO24 1AB", PropertyType.MixedUse, 1932,
+            "Restored railway warehouse with studios upstairs and small shops on the ground floor.", floors: 3, perFloor: 4, rng, ahmed.Id);
+        // Homes that people can choose when they sign up
+        foreach (var u in maple.Units.Where(u => u.Floor == 4).Concat(station.Units.Where(u => u.Floor == 3))) u.Status = UnitStatus.Vacant;
+
+        (string First, string Last)[] people =
+        [
+            ("Bilal", "Hussain"), ("Charlotte", "Webb"), ("Hamza", "Malik"), ("Emily", "Foster"), ("Omar", "Farooq"), ("Jessica", "Lane"), ("Zain", "Akhtar"),
+            ("Laura", "Pritchard"), ("Hassan", "Raza"), ("Katie", "Osborne"), ("Sana", "Qureshi"), ("Peter", "Lowe"), ("Mariam", "Siddiqui"), ("Connor", "Gray"),
+            ("Ayesha", "Tariq"), ("Rebecca", "Stone"), ("Faisal", "Mahmood"), ("Joanna", "Reeves"), ("Imran", "Sheikh"), ("Natalie", "Cross")
+        ];
+        var usman = Tenants.FirstOrDefault(t => UserById(t.UserId).Email.Equals(OwnerTenantEmail, StringComparison.OrdinalIgnoreCase))
+                    ?? AddTenant("usman", "Usman", OwnerTenantEmail, "+44 7700 900225", maple.Units.First(u => u.UnitNumber == "2A"), rng, monthsAgo: 8);
+        var added = new List<Tenant>();
+        foreach (var unit in maple.Units.Concat(station.Units).Where(u => u.Status == UnitStatus.Occupied && ActiveTenancyForUnit(u.Id) is null).ToList())
+        {
+            if (added.Count == people.Length) { unit.Status = UnitStatus.Vacant; continue; }
+            var (f, l) = people[added.Count];
+            added.Add(AddTenant($"x{added.Count}", $"{f} {l}", $"{f}.{l}@example.com".ToLowerInvariant(), $"+44 7700 8{rng.Next(10000, 99999)}", unit, rng, rng.Next(2, 30)));
+        }
+        Tenant A(int i) => added[i % added.Count];
+        Worker W(string key) => Workers.First(w => w.Id == IdFor("worker:" + key));
+
+        var nadia = AddWorker("nadia", "Nadia Karim", "nadia.karim@rentcare.demo", "+44 7700 900809", "Karim Decorating", [MaintenanceCategory.StructuralDamage, MaintenanceCategory.Cleaning], 34, 4.8, WorkerAvailability.Available);
+        var owen = AddWorker("owen", "Owen Blake", "owen.blake@rentcare.demo", "+44 7700 900810", "Blake Electrical", [MaintenanceCategory.Electrical, MaintenanceCategory.AirConditioning], 46, 4.7, WorkerAvailability.Available);
+
+        SeedRequest(usman, "Shower water goes cold after a minute", "The shower starts hot and turns cold after about a minute. The kitchen tap stays hot.",
+            MaintenanceCategory.Heating, Priority.High, RequestStatus.Submitted, hoursAgo: 3, null, "Someone is home after 4 pm.", photos: 1);
+        SeedRequest(usman, "Hallway light switch loose", "The switch plate moves when pressed and sometimes the light does not come on.",
+            MaintenanceCategory.Electrical, Priority.Medium, RequestStatus.InProgress, hoursAgo: 29, owen, "Please call before arriving.", photos: 1, scheduleInHours: -1);
+        SeedRequest(usman, "Kitchen tap dripping", "Slow drip from the mixer tap, about one drop every second.",
+            MaintenanceCategory.Plumbing, Priority.Low, RequestStatus.Completed, hoursAgo: 70, W("james"), null, photos: 1);
+        SeedRequest(usman, "Bedroom window handle broken", "The handle came off so the window can no longer be opened.",
+            MaintenanceCategory.StructuralDamage, Priority.Medium, RequestStatus.Approved, hoursAgo: 24 * 24, nadia, null, photos: 0);
+
+        SeedRequest(A(0), "Boiler makes a banging noise", "Loud banging for the first ten minutes whenever the heating starts.",
+            MaintenanceCategory.Heating, Priority.High, RequestStatus.UnderReview, hoursAgo: 5, null, null, photos: 1);
+        SeedRequest(A(1), "Bathroom tiles coming loose", "Three wall tiles next to the bath are loose and one has cracked.",
+            MaintenanceCategory.StructuralDamage, Priority.Medium, RequestStatus.Assigned, hoursAgo: 16, nadia, null, photos: 2, scheduleInHours: 24);
+        SeedRequest(A(2), "Fridge not cooling", "Food is spoiling. The freezer still works but the fridge stays at room temperature.",
+            MaintenanceCategory.Appliances, Priority.High, RequestStatus.Accepted, hoursAgo: 21, W("luis"), null, photos: 1, scheduleInHours: 4);
+        SeedRequest(A(4), "Lift stuck on the second floor", "The lift stops between floors and the doors do not open fully.",
+            MaintenanceCategory.Other, Priority.Emergency, RequestStatus.Accepted, hoursAgo: 2, W("marek"), null, photos: 0, scheduleInHours: 1);
+        SeedRequest(A(5), "Ants in the kitchen", "A line of ants comes in under the back door every evening.",
+            MaintenanceCategory.PestControl, Priority.Low, RequestStatus.Assigned, hoursAgo: 33, W("ben"), null, photos: 0, scheduleInHours: 50);
+        SeedRequest(A(6), "No power in the living room", "All sockets in the living room stopped working. The breaker trips again when reset.",
+            MaintenanceCategory.Electrical, Priority.High, RequestStatus.InProgress, hoursAgo: 14, W("priya"), "Dog in the kitchen.", photos: 1, scheduleInHours: 2);
+        SeedRequest(A(7), "Front door lock is stiff", "The key only turns after several attempts.",
+            MaintenanceCategory.Other, Priority.Medium, RequestStatus.Completed, hoursAgo: 55, W("marek"), null, photos: 0);
+        SeedRequest(A(8), "Gutter overflowing", "Water pours over the gutter above the entrance when it rains.",
+            MaintenanceCategory.StructuralDamage, Priority.Medium, RequestStatus.Submitted, hoursAgo: 8, null, null, photos: 1);
+        SeedRequest(A(9), "Air vent rattling", "The ceiling vent in the hallway rattles all night.",
+            MaintenanceCategory.AirConditioning, Priority.Low, RequestStatus.Approved, hoursAgo: 24 * 7, owen, null, photos: 0);
+        SeedRequest(A(10), "Blocked kitchen sink", "The sink drains very slowly and smells.",
+            MaintenanceCategory.Plumbing, Priority.Medium, RequestStatus.Approved, hoursAgo: 24 * 11, W("luis"), null, photos: 1);
+        SeedRequest(A(11), "Paint peeling in the bathroom", "Paint is flaking off the ceiling above the shower.",
+            MaintenanceCategory.StructuralDamage, Priority.Low, RequestStatus.Approved, hoursAgo: 24 * 29, nadia, null, photos: 0);
+        SeedRequest(A(3), "Storage heater not charging", "The heater in the bedroom is cold every morning.",
+            MaintenanceCategory.Heating, Priority.High, RequestStatus.Approved, hoursAgo: 24 * 47, W("tom"), null, photos: 0);
+
+        Notices.Add(new PropertyNotice { PropertyId = maple.Id, Title = "Roof terrace reopens on Saturday", Body = "The new decking is finished. The terrace is open again from 8:00 to 22:00 every day.", Category = NoticeCategory.Event, PublishedAt = _now.AddHours(-9), AuthorUserId = ahmed.Id });
+        Notices.Add(new PropertyNotice { PropertyId = maple.Id, Title = "Lift engineer on site today", Body = "An engineer is repairing the lift. Please use the stairs and contact us if you need help getting to your floor.", Category = NoticeCategory.Maintenance, IsPinned = true, PublishedAt = _now.AddHours(-2), AuthorUserId = ahmed.Id });
+        Notices.Add(new PropertyNotice { PropertyId = station.Id, Title = "New parcel lockers", Body = "Parcel lockers are now next to the main entrance. Couriers send the code to your phone.", Category = NoticeCategory.General, PublishedAt = _now.AddDays(-2), AuthorUserId = ahmed.Id });
+
+        foreach (var r in Requests.Where(r => r.TenantId == usman.Id).ToList())
+            Notify(usman.UserId, r.Status == RequestStatus.Approved ? NotificationType.RequestApproved : NotificationType.StatusChanged, r.Status == RequestStatus.Approved ? "Repair completed" : "Request updated",
+                $"{r.ReferenceNumber} · {r.Title} is now {Application.Common.Display.Label(r.Status).ToLowerInvariant()}.", r.Id, r.UpdatedAt, read: r.Status == RequestStatus.Approved);
+        foreach (var r in Requests.Where(r => r.Status is RequestStatus.Submitted or RequestStatus.Completed).OrderByDescending(r => r.UpdatedAt).Take(6).ToList())
+            Notify(ahmed.Id, r.Status == RequestStatus.Completed ? NotificationType.RepairCompleted : NotificationType.RequestSubmitted,
+                r.Status == RequestStatus.Completed ? "Repair awaiting approval" : "New request", $"{r.ReferenceNumber} · {r.Title}", r.Id, r.UpdatedAt);
+
+        foreach (var u in Users.Where(u => !before.Contains(u))) RegisteredPasswords[u.Email] = DemoPassword;
     }
 
     private User AddUser(string key, string name, string email, string phone, UserRole role, int daysAgo)
@@ -354,6 +455,10 @@ public sealed class DemoDataStore
         return w;
     }
 
+    /// <summary>Only emergencies are visited outside the working day.</summary>
+    private static DateTimeOffset VisitTime(DateTimeOffset t, Priority priority) =>
+        RoundToHalfHour(priority == Priority.Emergency || t.Hour is >= 7 and < 14 ? t : t.AddHours(7 + t.Hour % 7 - t.Hour));
+
     private void SeedRequest(Tenant tenant, string title, string description, MaintenanceCategory category, Priority priority,
         RequestStatus target, int hoursAgo, Worker? worker, string? access, int photos, int? scheduleInHours = null)
     {
@@ -430,7 +535,7 @@ public sealed class DemoDataStore
                 {
                     MaintenanceRequestId = req.Id, MaintenanceRequest = req, WorkerId = worker.Id, Worker = worker,
                     Status = WorkOrderStatus.Pending, CreatedAt = at, EstimatedHours = priority >= Priority.High ? 2 : 1.5m,
-                    ScheduledFor = scheduleInHours is { } sh ? RoundToHalfHour(_now.AddHours(sh)) : RoundToHalfHour(at.AddHours(20)),
+                    ScheduledFor = VisitTime(scheduleInHours is { } sh ? _now.AddHours(sh) : at.AddHours(20), priority),
                     ManagerInstructions = priority == Priority.Emergency ? "Emergency — attend as soon as possible and update the tenant." : "Please confirm the visit time with the tenant."
                 };
                 WorkOrders.Add(wo);

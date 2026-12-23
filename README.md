@@ -17,22 +17,24 @@ RentCare connects **tenants**, **property managers** and **maintenance workers**
 ```powershell
 dotnet workload install maui-windows                                    # once, for the MAUI app
 dotnet build RentCare.sln
-dotnet test                                                             # 57 tests
+dotnet test                                                             # 72 tests
 dotnet run --project src/RentCare.Web --launch-profile http             # http://localhost:5200
 dotnet run --project src/RentCare.Mobile.Preview --launch-profile http  # http://localhost:5210
 dotnet run --project src/RentCare.Mobile -f net10.0-windows10.0.19041.0 # native MAUI window
 dotnet run --project src/RentCare.Api --launch-profile http             # http://localhost:5180/health
 ```
 
-Demo accounts — password **`Demo@123`**
+Demo accounts — password **`111111`**
 
 | Role | Email | App |
 |---|---|---|
+| Property manager | `ahmedraza225@gmail.com` | Web dashboard |
 | Property manager | `sarah.mitchell@rentcare.demo` | Web dashboard |
+| Tenant | `usman@gmail.com` | Mobile |
 | Tenant | `emma.clarke@rentcare.demo` | Mobile |
 | Maintenance worker | `james.carter@rentcare.demo` | Mobile |
 
-Invite codes for registration: `WELCOME24` (tenant), `CREW2026` (worker).
+New accounts: `/register`. Tenants choose a vacant home, workers their trades, managers need an invitation code (Settings → Invitations).
 
 ## What's inside
 

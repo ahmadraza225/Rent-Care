@@ -25,15 +25,18 @@ public static class RentCareJson
 public sealed class ApiSessionStore
 {
     public AuthSession? Session { get; set; }
+    /// <summary>Returns a token that is still valid, renewing the session first when it is about to expire.</summary>
+    public Func<Task<string?>>? FreshToken { get; set; }
 }
 
 /// <summary>
 /// Thin typed wrapper over HttpClient: attaches the bearer token, refreshes once on 401,
 /// and turns RFC 7807 problem details into RentCareException so UI error handling is identical in demo and API modes.
 /// </summary>
-public sealed class ApiClient(HttpClient http, ApiSessionStore sessions)
+public sealed class ApiClient(HttpClient http, ApiSessionStore sessions, ServerActivity activity)
 {
-    public Func<Task<bool>>? RefreshHandler { get; set; }
+    /// <summary>Renews the session after the given token was refused. False means the user has to sign in again.</summary>
+    public Func<string, Task<bool>>? RefreshHandler { get; set; }
 
     public Task<T> GetAsync<T>(string url, CancellationToken ct = default) => SendAsync<T>(HttpMethod.Get, url, null, ct);
     public Task<T> PostAsync<T>(string url, object? body, CancellationToken ct = default) => SendAsync<T>(HttpMethod.Post, url, body, ct);
@@ -42,32 +45,56 @@ public sealed class ApiClient(HttpClient http, ApiSessionStore sessions)
     public Task PutAsync(string url, object? body, CancellationToken ct = default) => SendAsync<object?>(HttpMethod.Put, url, body, ct, expectBody: false);
     public Task DeleteAsync(string url, CancellationToken ct = default) => SendAsync<object?>(HttpMethod.Delete, url, null, ct, expectBody: false);
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body, CancellationToken ct, bool expectBody = true, bool retried = false)
+    /// <summary>Calls that work without a session (sign-in, sign-up, renewing the session) or with a specific token.</summary>
+    public Task<T> PostPublicAsync<T>(string url, object? body, CancellationToken ct = default) => SendAsync<T>(HttpMethod.Post, url, body, ct, token: "");
+    public Task PostWithTokenAsync(string url, string token, CancellationToken ct = default) => SendAsync<object?>(HttpMethod.Post, url, null, ct, expectBody: false, token: token);
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body, CancellationToken ct, bool expectBody = true, bool retried = false, string? token = null)
     {
-        using var request = new HttpRequestMessage(method, url);
-        if (sessions.Session is { } s) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", s.AccessToken);
-        if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: RentCareJson.Options);
+        var bearer = token ?? sessions.Session?.AccessToken;
+        using var response = await activity.WatchAsync(SendWithRetryAsync(method, url, body, bearer, ct));
 
-        HttpResponseMessage response;
-        try
-        {
-            response = await http.SendAsync(request, ct);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new RentCareException($"Can't reach the RentCare server. Check your connection and try again. ({ex.Message})", "network_error", 503);
-        }
+        if (response.StatusCode == HttpStatusCode.Unauthorized && !retried && token is null && bearer is not null && RefreshHandler is not null && await RefreshHandler(bearer))
+            return await SendAsync<T>(method, url, body, ct, expectBody, retried: true);
+        return await ReadAsync();
 
-        using (response)
+        async Task<T> ReadAsync()
         {
-            if (response.StatusCode == HttpStatusCode.Unauthorized && !retried && RefreshHandler is not null && sessions.Session is not null && await RefreshHandler())
-                return await SendAsync<T>(method, url, body, ct, expectBody, retried: true);
 
             if (!response.IsSuccessStatusCode) throw await ToExceptionAsync(response, ct);
             if (!expectBody || response.StatusCode == HttpStatusCode.NoContent) return default!;
             return (await response.Content.ReadFromJsonAsync<T>(RentCareJson.Options, ct))!;
         }
     }
+
+    /// <summary>
+    /// While the host starts the server its proxy answers 502–504 without the request reaching RentCare.
+    /// Reads and sign-ins are safe to repeat, so they wait for the server instead of failing.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendWithRetryAsync(HttpMethod method, string url, object? body, string? bearer, CancellationToken ct)
+    {
+        var repeatable = method == HttpMethod.Get || url == "api/auth/login";
+        for (var attempt = 1; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(method, url);
+            if (!string.IsNullOrEmpty(bearer)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: RentCareJson.Options);
+            try
+            {
+                var response = await http.SendAsync(request, ct);
+                var starting = response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout
+                               && response.Content.Headers.ContentType?.MediaType != "application/problem+json";
+                if (!starting) return response;
+                if (!repeatable || attempt >= 8) { response.Dispose(); throw Unreachable(); }
+                response.Dispose();
+            }
+            catch (HttpRequestException) { if (!repeatable || attempt >= 3) throw Unreachable(); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw Unreachable(); }
+            await Task.Delay(TimeSpan.FromSeconds(Math.Min(attempt * 2, 8)), ct);
+        }
+    }
+
+    private static RentCareException Unreachable() => new("RentCare can't be reached right now. Check your internet connection and try again.", "network_error", 503);
 
     private static async Task<Exception> ToExceptionAsync(HttpResponseMessage response, CancellationToken ct)
     {

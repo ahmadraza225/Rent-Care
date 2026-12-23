@@ -4,34 +4,24 @@
 @inject NavigationManager Nav
 
 <PageTitle>Overview · RentCare</PageTitle>
-<PageHeader Title="@($"Good {DayPart()}, {Auth.CurrentUser?.FirstName}")" Subtitle="@($"Portfolio overview · {DateTime.Now:dddd d MMMM yyyy}")">
+<PageHeader Title="@($"Good {DayPart()}, {Auth.CurrentUser?.FirstName}")" Subtitle="@($"{DateTime.Now:dddd d MMMM yyyy}")">
     <Actions>
-        <a class="btn" href="reports"><Icon Name="chart" Size="16" />Reports</a>
-        <a class="btn btn-primary" href="maintenance?status=Submitted"><Icon Name="clipboard" Size="16" />Review new requests</a>
+        <a class="btn" href="reports">Reports</a>
+        <a class="btn btn-primary" href="maintenance?status=Submitted">Review new requests</a>
     </Actions>
 </PageHeader>
 
-<Loadable T="ManagerDashboardDto" Load="ct => Dashboard.GetManagerDashboardAsync(ct)" LoadingVariant="cards" LoadingRows="8" @ref="loader">
+<Loadable T="ManagerDashboardDto" Load="ct => Dashboard.GetManagerDashboardAsync(ct)" LoadingVariant="cards" LoadingRows="4" @ref="loader">
     <div class="stack">
         <div class="grid grid-kpi">
-            <KpiCard Label="Properties" Value="@context.TotalProperties.ToString()" Icon="building" Href="properties" Hint="@($"{context.TotalUnits} units across the portfolio")" />
-            <KpiCard Label="Occupancy" Value="@($"{(context.TotalUnits == 0 ? 0 : context.OccupiedUnits * 100 / context.TotalUnits)}%")" Icon="door" Tone="green" Href="units">
-                <HintContent>@context.OccupiedUnits occupied · @context.VacantUnits vacant</HintContent>
-            </KpiCard>
-            <KpiCard Label="Tenants" Value="@context.TotalTenants.ToString()" Icon="users" Href="tenants" Hint="With an active tenancy" />
-            <KpiCard Label="Open requests" Value="@context.OpenRequests.ToString()" Icon="clipboard" Tone="accent" Href="maintenance?open=true">
-                <HintContent><span class="@(context.UrgentRequests > 0 ? "down" : "")">@context.UrgentRequests urgent</span> · @context.AwaitingApproval awaiting approval</HintContent>
-            </KpiCard>
-        </div>
-        <div class="grid grid-kpi">
-            <KpiCard Label="Total units" Value="@context.TotalUnits.ToString()" Icon="layers" Href="units" Hint="@($"{context.OccupiedUnits} occupied")" />
-            <KpiCard Label="Vacant units" Value="@context.VacantUnits.ToString()" Icon="key" Href="units?status=Vacant" Hint="Available to let" />
-            <KpiCard Label="Urgent requests" Value="@context.UrgentRequests.ToString()" Icon="alert" Tone="red" Href="maintenance?priority=Emergency" Hint="High & emergency, still open" />
-            <KpiCard Label="Completed jobs" Value="@context.CompletedJobs.ToString()" Icon="check-circle" Tone="green" Href="maintenance?status=Approved" Hint="@($"Avg. resolution {FormatHours(context.AvgResolutionHours)}")" />
+            <KpiCard Label="Open requests" Value="@context.OpenRequests.ToString()" Href="maintenance?open=true" Hint="@($"{context.CompletedJobs} completed so far")" />
+            <KpiCard Label="Urgent" Value="@context.UrgentRequests.ToString()" Tone="@(context.UrgentRequests > 0 ? "red" : "")" Href="maintenance?open=true" Hint="High and emergency priority" />
+            <KpiCard Label="Awaiting approval" Value="@context.AwaitingApproval.ToString()" Href="maintenance?status=Completed" Hint="Finished work to check" />
+            <KpiCard Label="Occupancy" Value="@($"{(context.TotalUnits == 0 ? 0 : context.OccupiedUnits * 100 / context.TotalUnits)}%")" Href="units" Hint="@($"{context.VacantUnits} of {context.TotalUnits} units vacant")" />
         </div>
 
         <div class="grid grid-main-side">
-            <Card Title="Recent maintenance requests" Flush="true">
+            <Card Title="Recent requests" Flush="true">
                 <Actions><a class="btn btn-sm btn-ghost" href="maintenance">View all<Icon Name="arrow-right" Size="14" /></a></Actions>
                 <ChildContent>
                     <div class="table-wrap">
@@ -70,12 +60,12 @@
             </Card>
         </div>
 
-        <div class="grid grid-3">
-            <Card Title="Requests by status" Sub="all time">
-                <DonutChart Points="context.StatusBreakdown" UseKeyColors="true" CenterLabel="requests" AriaLabel="Requests by status" />
+        <div class="grid grid-3" style="align-items:start">
+            <Card Title="Requests by status">
+                <BarChart Points="context.StatusBreakdown" UseKeyColors="true" />
             </Card>
-            <Card Title="Issue categories">
-                <BarChart Points="context.CategoryBreakdown.Take(7).ToList()" />
+            <Card Title="What breaks most">
+                <BarChart Points="context.CategoryBreakdown.Take(8).ToList()" />
             </Card>
             <Card Title="Worker workload" Flush="true">
                 <Actions><a class="btn btn-sm btn-ghost" href="workers">Manage</a></Actions>
@@ -103,5 +93,4 @@
 @code {
     private Loadable<ManagerDashboardDto>? loader;
     private static string DayPart() => DateTime.Now.Hour switch { < 12 => "morning", < 18 => "afternoon", _ => "evening" };
-    private static string FormatHours(double h) => h < 48 ? $"{h:0} h" : $"{h / 24:0.#} days";
 }

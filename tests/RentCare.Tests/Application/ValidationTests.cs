@@ -29,13 +29,13 @@ public class ValidationTests
     }
 
     [Fact]
-    public void Registration_requires_matching_passwords_terms_and_number()
+    public void Registration_requires_matching_passwords_terms_and_length()
     {
-        var r = new RegisterRequest { FullName = "Test User", Email = "t@example.com", InviteCode = "WELCOME24", Password = "password", ConfirmPassword = "different", AcceptTerms = false };
+        var r = new RegisterRequest { FullName = "Test User", Email = "t@example.com", InviteCode = "WELCOME24", Password = "12345", ConfirmPassword = "different", AcceptTerms = false };
         var ex = Assert.Throws<ValidationFailedException>(() => ModelValidator.EnsureValid(r));
         Assert.Contains(nameof(RegisterRequest.ConfirmPassword), ex.Errors.Keys);
         Assert.Contains(nameof(RegisterRequest.AcceptTerms), ex.Errors.Keys);
-        Assert.Contains(nameof(RegisterRequest.Password), ex.Errors.Keys); // no digit
+        Assert.Contains(nameof(RegisterRequest.Password), ex.Errors.Keys); // too short
     }
 
     [Theory]

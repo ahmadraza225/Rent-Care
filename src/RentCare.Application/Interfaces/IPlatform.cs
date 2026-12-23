@@ -94,6 +94,9 @@ public interface IRealtimeNotifier
     Task PublishAsync(RealtimeEvent evt, IEnumerable<string> groups, CancellationToken ct = default);
 }
 
+/// <summary>Raised by the client itself after a lost connection is back: anything on screen may be out of date.</summary>
+public sealed record ConnectionRestoredEvent(DateTimeOffset OccurredAt) : RealtimeEvent(OccurredAt);
+
 /// <summary>Client-side: receives events.</summary>
 public interface IRealtimeClient
 {

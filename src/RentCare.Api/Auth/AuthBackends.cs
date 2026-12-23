@@ -61,13 +61,8 @@ public sealed class SupabaseAuthBackend(SupabaseAuthClient auth, SupabaseDataSes
     public async Task<AuthSession> RegisterAsync(RegisterRequest request, CancellationToken ct)
     {
         await session.OpenWriteAsync(ct);
-        var code = request.InviteCode.Trim();
-        if (!session.Store.InviteCodes.TryGetValue(code, out var invite)
-            || invite.UnitId is { } unit && session.Store.ActiveTenancyForUnit(unit) is not null)
-            throw new ValidationFailedException(new Dictionary<string, string[]> { [nameof(request.InviteCode)] = ["This invitation code is not valid or has already been used."] });
-
         await new DemoAuthService(session.Store, new DemoOptions { LatencyMs = 0 }).RegisterAsync(request, ct);
-        await session.UseInviteAsync(code, ct);
+        if (request.InviteCode?.Trim() is { Length: > 0 } code) await session.UseInviteAsync(code, ct);
         await SupabaseSetup.CommitAndPublishAsync(session, http.HttpContext!);
         return await LoginAsync(new LoginRequest { Email = request.Email, Password = request.Password }, ct);
     }

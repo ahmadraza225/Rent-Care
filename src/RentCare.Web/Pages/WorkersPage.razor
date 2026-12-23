@@ -17,7 +17,7 @@
         <select class="select" value="@spec" @onchange="SetSpec" aria-label="Specialisation"><option value="">All specialisations</option>@foreach (var c in Enum.GetValues<MaintenanceCategory>()) {<option value="@c">@Display.Label(c)</option>}</select>
         <span class="filter-summary">@(loader?.Value?.Count ?? 0) workers</span>
     </div>
-    <Loadable T="IReadOnlyList<WorkerDto>" @ref="loader" Load="ct => Workers.GetAllAsync(search, Enum.TryParse<MaintenanceCategory>(spec, out var c) ? c : null, ct)" IsEmpty="l => l.Count == 0">
+    <Loadable T="IReadOnlyList<WorkerDto>" @ref="loader" Load="ct => Workers.GetAllAsync(search, Enum.TryParse<MaintenanceCategory>(spec, out var c) ? c : null, ct)" OnLoaded="_ => StateHasChanged()" IsEmpty="l => l.Count == 0">
         <Empty><EmptyState Icon="hardhat" Title="No workers found" /></Empty>
         <ChildContent>
             <div class="table-wrap">

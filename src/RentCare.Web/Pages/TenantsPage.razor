@@ -15,7 +15,7 @@
         <select class="select" value="@propertyId" @onchange="SetProperty" aria-label="Property"><option value="">All properties</option>@foreach (var p in properties) {<option value="@p.Id">@p.Name</option>}</select>
         <span class="filter-summary">@(loader?.Value?.Count ?? 0) tenants</span>
     </div>
-    <Loadable T="IReadOnlyList<TenantDto>" @ref="loader" Load="ct => Tenants.GetAllAsync(search, ParsedProperty, ct)" IsEmpty="l => l.Count == 0">
+    <Loadable T="IReadOnlyList<TenantDto>" @ref="loader" Load="ct => Tenants.GetAllAsync(search, ParsedProperty, ct)" OnLoaded="_ => StateHasChanged()" IsEmpty="l => l.Count == 0">
         <Empty><EmptyState Icon="users" Title="No tenants found" Message="Try another search or add a tenant." /></Empty>
         <ChildContent>
             <div class="table-wrap">

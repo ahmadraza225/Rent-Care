@@ -5,18 +5,19 @@
 @inject INotificationService Notifications
 @inject IRealtimeClient Realtime
 @inject ToastService Toasts
+@inject SignInRouter Router
 @inject IServiceProvider Services
 
 <div class="m-app">
     <DemoBanner />
     @if (sync is { IsOnline: false }) {<div class="m-offline"><Icon Name="wifi-off" Size="13" /> Offline — showing saved data. Changes sync when you're back online.</div>}
-    @if (Auth.CurrentUser is not { } me)
+    @if (Auth.CurrentUser is not { } me || Router.BelongsElsewhere)
     {
-        <LoadingState Message="Signing you in…" />
+        <LoadingState Message="Opening RentCare…" />
     }
     else
     {
-        @Body
+        <SafeArea>@Body</SafeArea>
         @if (me.Role == UserRole.Tenant)
         {
             <nav class="m-tabbar" aria-label="Tabs">
@@ -52,6 +53,7 @@
         Notifications.NotificationsChanged += OnNotifications;
         Realtime.EventReceived += OnRealtime;
         if (!Auth.IsAuthenticated) { Nav.NavigateTo("login"); return; }
+        if (Router.BelongsElsewhere) { await Router.GoAsync(); return; }
         await Realtime.ConnectAsync();
         await CountAsync();
         if (sync is not null) _ = sync.SyncAsync();
@@ -69,6 +71,7 @@
 
     private void OnRealtime(RealtimeEvent e)
     {
+        _ = CountAsync();
         if (e is WorkerAssignedEvent a && Auth.CurrentUser?.Role == UserRole.Worker) Toasts.Info("New job assigned", a.ReferenceNumber);
         else if (e is NotificationCreatedEvent n && n.Notification.Title != "Request received") Toasts.Info(n.Notification.Title, n.Notification.Message);
     }

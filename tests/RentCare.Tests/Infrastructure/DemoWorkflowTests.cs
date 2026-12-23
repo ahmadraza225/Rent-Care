@@ -158,7 +158,7 @@ public class DemoWorkflowTests
         var h = new DemoHarness();
         h.AsManager();
         var d = await h.Dashboard.GetManagerDashboardAsync();
-        Assert.Equal(4, d.TotalProperties);
+        Assert.Equal(6, d.TotalProperties);
         Assert.Equal(d.TotalUnits, h.Store.Units.Count);
         Assert.True(d.OccupiedUnits + d.VacantUnits <= d.TotalUnits);
         Assert.Equal(h.Store.Requests.Count(r => r.IsOpen), d.OpenRequests);
@@ -171,7 +171,7 @@ public class DemoWorkflowTests
         var store = new RentCare.Infrastructure.Demo.DemoDataStore();
         var auth = new RentCare.Infrastructure.Demo.DemoAuthService(store, new() { LatencyMs = 0 });
         await Assert.ThrowsAsync<RentCareException>(() => auth.LoginAsync(new LoginRequest { Email = "sarah.mitchell@rentcare.demo", Password = "wrong-password" }));
-        var session = await auth.LoginAsync(new LoginRequest { Email = "sarah.mitchell@rentcare.demo", Password = "Demo@123" });
+        var session = await auth.LoginAsync(new LoginRequest { Email = "sarah.mitchell@rentcare.demo", Password = RentCare.Infrastructure.Demo.DemoDataStore.DemoPassword });
         Assert.Equal(UserRole.Manager, session.User.Role);
         Assert.True(session.IsDemo);
     }

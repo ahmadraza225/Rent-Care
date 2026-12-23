@@ -47,7 +47,7 @@ Validation error example (real):
 
 `POST /api/auth/login`
 ```json
-{ "email": "emma.clarke@rentcare.demo", "password": "Demo@123" }
+{ "email": "emma.clarke@rentcare.demo", "password": "111111" }
 ```
 `200`
 ```json

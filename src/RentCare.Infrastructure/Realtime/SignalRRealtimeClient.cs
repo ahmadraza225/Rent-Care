@@ -20,10 +20,10 @@ public sealed class SignalRRealtimeClient(string apiBaseUrl, ApiSessionStore ses
     public async Task ConnectAsync(CancellationToken ct = default)
     {
         if (_connection is not null) await DisconnectAsync(ct);
-        _connection = new HubConnectionBuilder()
+        var connection = _connection = new HubConnectionBuilder()
             .WithUrl(new Uri(new Uri(apiBaseUrl), RealtimeContract.HubPath.TrimStart('/')), o =>
-                o.AccessTokenProvider = () => Task.FromResult(sessions.Session?.AccessToken))
-            .WithAutomaticReconnect([TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30)])
+                o.AccessTokenProvider = () => sessions.FreshToken?.Invoke() ?? Task.FromResult(sessions.Session?.AccessToken))
+            .WithAutomaticReconnect(new KeepTrying())
             .AddJsonProtocol(o => RentCareJson.Configure(o.PayloadSerializerOptions))
             .Build();
 
@@ -33,15 +33,38 @@ public sealed class SignalRRealtimeClient(string apiBaseUrl, ApiSessionStore ses
         _connection.On<RepairCompletedEvent>(RealtimeContract.RepairCompleted, e => EventReceived?.Invoke(e));
         _connection.On<NotificationCreatedEvent>(RealtimeContract.NotificationCreated, e => EventReceived?.Invoke(e));
 
-        try { await _connection.StartAsync(ct); }
-        catch (Exception) { /* offline: automatic reconnect is not active until first successful start; UI shows ConnectionMode */ }
+        connection.Reconnected += _ => { EventReceived?.Invoke(new ConnectionRestoredEvent(DateTimeOffset.UtcNow)); return Task.CompletedTask; };
+        _ = StartAsync(connection); // pages do not wait for live updates
+    }
+
+    /// <summary>Automatic reconnect only works after the first successful start, so that one is repeated here.</summary>
+    private async Task StartAsync(HubConnection connection)
+    {
+        for (var attempt = 1; ReferenceEquals(connection, _connection) && sessions.Session is not null; attempt++)
+        {
+            try
+            {
+                await connection.StartAsync();
+                if (attempt > 1) EventReceived?.Invoke(new ConnectionRestoredEvent(DateTimeOffset.UtcNow));
+                return;
+            }
+            catch (ObjectDisposedException) { return; }
+            catch (Exception) { await Task.Delay(KeepTrying.Delay(attempt)); }
+        }
+    }
+
+    private sealed class KeepTrying : IRetryPolicy
+    {
+        public static TimeSpan Delay(long attempt) => TimeSpan.FromSeconds(Math.Min(2 * attempt, 30));
+        public TimeSpan? NextRetryDelay(RetryContext context) => Delay(context.PreviousRetryCount);
     }
 
     public async Task DisconnectAsync(CancellationToken ct = default)
     {
         if (_connection is null) return;
-        await _connection.DisposeAsync();
+        var old = _connection;
         _connection = null;
+        await old.DisposeAsync();
     }
 
     public async ValueTask DisposeAsync() => await DisconnectAsync();

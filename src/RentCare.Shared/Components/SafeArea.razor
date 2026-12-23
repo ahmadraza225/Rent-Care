@@ -1,0 +1,15 @@
+@* Keeps the app usable when a page fails unexpectedly: shows the problem and recovers on the next page. *@
+@implements IDisposable
+@inject NavigationManager Nav
+<ErrorBoundary @ref="boundary">
+    <ChildContent>@ChildContent</ChildContent>
+    <ErrorContent Context="ex"><ErrorState Message="@ErrorText.From(ex)" OnRetry="Recover" /></ErrorContent>
+</ErrorBoundary>
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private ErrorBoundary? boundary;
+    protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Recover();
+    private void Recover() => boundary?.Recover();
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
+}

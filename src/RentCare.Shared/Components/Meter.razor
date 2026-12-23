@@ -1,8 +1,10 @@
 @{ var pct = Math.Clamp(Value, 0, 1); }
-<div class="meter @(pct >= 1 ? "full" : pct >= .8 ? "warn" : "")" role="meter" aria-valuenow="@((int)(pct * 100))" aria-valuemin="0" aria-valuemax="100" title="@Title">
+<div class="meter @(!Load ? "" : pct >= 1 ? "full" : pct >= .8 ? "warn" : "")" role="meter" aria-valuenow="@((int)(pct * 100))" aria-valuemin="0" aria-valuemax="100" title="@Title">
     <span style="width:@((pct * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span>
 </div>
 @code {
     [Parameter] public double Value { get; set; }
+    /// <summary>True when a high value means "too busy" and gets a warning colour.</summary>
+    [Parameter] public bool Load { get; set; } = true;
     [Parameter] public string? Title { get; set; }
 }

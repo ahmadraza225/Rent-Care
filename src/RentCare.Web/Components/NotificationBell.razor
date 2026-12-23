@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject INotificationService Notifications
 @inject NavigationManager Nav
+@inject ToastService Toasts
 <div class="dropdown">
     <button class="icon-btn" aria-label="Notifications" aria-expanded="@open" @onclick="Toggle">
         <Icon Name="bell" Size="18" />
@@ -27,38 +28,43 @@
     private int unread;
     private IReadOnlyList<NotificationDto>? items;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         Notifications.NotificationsChanged += Changed;
-        unread = await Notifications.GetUnreadCountAsync();
+        return RefreshAsync();
     }
 
-    private async Task Toggle()
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            unread = await Notifications.GetUnreadCountAsync();
+            if (open) items = await Notifications.GetMineAsync();
+        }
+        catch (Exception) { /* offline: the count updates with the next change */ }
+    }
+
+    private Task Toggle()
     {
         open = !open;
-        if (open) items = await Notifications.GetMineAsync();
+        return open ? RefreshAsync() : Task.CompletedTask;
     }
 
     private async Task Select(NotificationDto n)
     {
-        await Notifications.MarkReadAsync(n.Id);
         open = false;
-        if (n.MaintenanceRequestId is { } id) Nav.NavigateTo($"maintenance/{id}");
-        else Nav.NavigateTo("notifications");
+        Nav.NavigateTo(n.MaintenanceRequestId is { } id ? $"maintenance/{id}" : "notifications");
+        try { await Notifications.MarkReadAsync(n.Id); }
+        catch (Exception ex) { Toasts.Error(ex); }
     }
 
     private async Task MarkAll()
     {
-        await Notifications.MarkAllReadAsync();
-        items = await Notifications.GetMineAsync();
+        try { await Notifications.MarkAllReadAsync(); }
+        catch (Exception ex) { Toasts.Error(ex); }
     }
 
-    private void Changed() => InvokeAsync(async () =>
-    {
-        unread = await Notifications.GetUnreadCountAsync();
-        if (open) items = await Notifications.GetMineAsync();
-        StateHasChanged();
-    });
+    private void Changed() => InvokeAsync(async () => { await RefreshAsync(); StateHasChanged(); });
 
     public void Dispose() => Notifications.NotificationsChanged -= Changed;
 }

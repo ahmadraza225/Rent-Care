@@ -2,7 +2,8 @@
 @layout MobileAuthLayout
 @inject IAuthService Auth
 @inject NavigationManager Nav
-@if (Auth.CurrentUser is { Role: UserRole.Manager or UserRole.Admin } me)
+@inject SignInRouter Router
+@if (!Router.BelongsElsewhere && Auth.CurrentUser is { Role: UserRole.Manager or UserRole.Admin } me)
 {
     <div class="m-auth-body" style="justify-content:center">
         <EmptyState Icon="grid" Title="Managers use the web dashboard" Message="@($"You're signed in as {me.FullName}. The RentCare mobile app is for tenants and maintenance workers.")">
@@ -12,8 +13,9 @@
 }
 else { <LoadingState /> }
 @code {
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        if (Router.BelongsElsewhere) { await Router.GoAsync(); return; }
         switch (Auth.CurrentUser?.Role)
         {
             case null: Nav.NavigateTo("login", replace: true); break;

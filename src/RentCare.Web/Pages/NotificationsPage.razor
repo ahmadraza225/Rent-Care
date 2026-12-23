@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject INotificationService Notifications
 @inject NavigationManager Nav
+@inject ToastService Toasts
 
 <PageTitle>Notifications · RentCare</PageTitle>
 <PageHeader Title="Notifications" Subtitle="Updates about requests, assignments and approvals.">
@@ -17,14 +18,19 @@
     private Loadable<IReadOnlyList<NotificationDto>>? loader;
     private bool unreadOnly;
     protected override void OnInitialized() => Notifications.NotificationsChanged += Changed;
-    private void Changed() => InvokeAsync(async () => { if (loader is not null) await loader.Reload(); });
+    private void Changed() => loader?.Refresh();
     private async Task SetFilter(bool v) { unreadOnly = v; if (loader is not null) await loader.Reload(); }
-    private Task MarkAll() => Notifications.MarkAllReadAsync();
+    private async Task MarkAll()
+    {
+        try { await Notifications.MarkAllReadAsync(); }
+        catch (Exception ex) { Toasts.Error(ex); }
+    }
     private async Task Select(NotificationDto n)
     {
-        await Notifications.MarkReadAsync(n.Id);
         if (n.MaintenanceRequestId is { } id) Nav.NavigateTo($"maintenance/{id}");
         else if (n.Type == NotificationType.Announcement) Nav.NavigateTo("announcements");
+        try { await Notifications.MarkReadAsync(n.Id); }
+        catch (Exception ex) { Toasts.Error(ex); }
     }
     public void Dispose() => Notifications.NotificationsChanged -= Changed;
 }

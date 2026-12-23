@@ -15,7 +15,7 @@ public class ApiIntegrationTests(WebApplicationFactory<Program> factory) : IClas
     private async Task<HttpClient> ClientFor(string email)
     {
         var client = factory.CreateClient();
-        var res = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest { Email = email, Password = "Demo@123" }, RentCareJson.Options);
+        var res = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest { Email = email, Password = RentCare.Infrastructure.Demo.DemoDataStore.DemoPassword }, RentCareJson.Options);
         res.EnsureSuccessStatusCode();
         var session = await res.Content.ReadFromJsonAsync<AuthSession>(RentCareJson.Options);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.AccessToken);

@@ -31,12 +31,18 @@ public sealed class RegisterRequest
     [Phone(ErrorMessage = "Enter a valid phone number.")]
     public string? Phone { get; set; }
 
-    /// <summary>Invitation code issued by the property manager. Links the account to a unit.</summary>
-    [Required(ErrorMessage = "Enter the invitation code from your property manager."), StringLength(12, MinimumLength = 6, ErrorMessage = "Invitation codes are 6–12 characters.")]
-    public string InviteCode { get; set; } = string.Empty;
+    /// <summary>Optional for tenants and workers, required for managers. A code decides the role and, for tenants, the home.</summary>
+    [RegularExpression(@"^\s*[A-Za-z0-9]{6,12}\s*$", ErrorMessage = "Invitation codes are 6–12 letters and numbers.")]
+    public string? InviteCode { get; set; }
 
-    [Required(ErrorMessage = "Choose a password."), MinLength(8, ErrorMessage = "Use at least 8 characters.")]
-    [RegularExpression(@"^(?=.*[A-Za-z])(?=.*\d).+$", ErrorMessage = "Use letters and at least one number.")]
+    /// <summary>The vacant home a tenant chose when signing up without a code.</summary>
+    public Guid? UnitId { get; set; }
+    /// <summary>Trades of a new maintenance worker.</summary>
+    public List<MaintenanceCategory> Specialisations { get; set; } = [];
+    [StringLength(80, ErrorMessage = "Use at most 80 characters.")]
+    public string? CompanyName { get; set; }
+
+    [Required(ErrorMessage = "Choose a password."), StringLength(72, MinimumLength = 6, ErrorMessage = "Use 6–72 characters.")]
     public string Password { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Confirm your password."), Compare(nameof(Password), ErrorMessage = "Passwords do not match.")]
@@ -55,11 +61,19 @@ public sealed class ForgotPasswordRequest
 }
 
 /// <summary>New password plus the access token from the link in the recovery email.</summary>
+public sealed record AvailableHomeDto(Guid UnitId, string PropertyName, string City, string UnitNumber, int Bedrooms, decimal MonthlyRent);
+public sealed record InvitationDto(string Code, UserRole Role, string? Home);
+public sealed class CreateInvitationRequest
+{
+    public UserRole Role { get; set; } = UserRole.Tenant;
+    public Guid? UnitId { get; set; }
+}
+
 public sealed class ResetPasswordRequest
 {
     [Required(ErrorMessage = "This reset link is not valid. Request a new one.")]
     public string AccessToken { get; set; } = string.Empty;
-    [Required(ErrorMessage = "Enter a new password."), StringLength(72, MinimumLength = 8, ErrorMessage = "Use 8–72 characters.")]
+    [Required(ErrorMessage = "Enter a new password."), StringLength(72, MinimumLength = 6, ErrorMessage = "Use 6–72 characters.")]
     public string Password { get; set; } = string.Empty;
 }
 

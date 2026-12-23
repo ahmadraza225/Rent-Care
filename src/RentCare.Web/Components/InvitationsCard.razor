@@ -1,0 +1,71 @@
+@inject IInvitationService Invitations
+@inject IAuthService Auth
+@inject ToastService Toasts
+<Card Title="Invitations" Flush="true">
+    <div class="card-body stack-sm">
+        <p class="small muted">A code works once. It decides the role of the new account, and for tenants also the home. Managers can only sign up with a code.</p>
+        <div class="invite-form">
+            <select class="select" @bind="request.Role" @bind:after="() => request.UnitId = null" aria-label="Role">
+                <option value="@UserRole.Tenant">Tenant</option>
+                <option value="@UserRole.Worker">Maintenance worker</option>
+                <option value="@UserRole.Manager">Property manager</option>
+            </select>
+            @if (request.Role == UserRole.Tenant)
+            {
+                <select class="select" @bind="request.UnitId" aria-label="Home">
+                    <option value="">Choose a vacant home</option>
+                    @foreach (var h in homes) {<option value="@h.UnitId">@h.PropertyName · @h.UnitNumber</option>}
+                </select>
+            }
+            <button class="btn btn-primary" disabled="@(busy || request.Role == UserRole.Tenant && request.UnitId is null)" @onclick="CreateAsync">Create code</button>
+        </div>
+    </div>
+    <Loadable T="IReadOnlyList<InvitationDto>" Load="LoadAsync" @ref="loader" LoadingRows="2">
+        @if (context.Count == 0) { <p class="small muted" style="padding:0 18px 18px">No open invitations.</p> }
+        else
+        {
+            <table class="table">
+                <thead><tr><th>Code</th><th>For</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var i in context)
+                    {
+                        <tr>
+                            <td class="mono strong">@i.Code</td>
+                            <td>@Display.Label(i.Role)@if (i.Home is not null) {<div class="cell-sub">@i.Home</div>}</td>
+                            <td class="actions-cell"><button class="btn btn-sm btn-ghost" disabled="@busy" @onclick="() => RevokeAsync(i.Code)">Cancel</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </Loadable>
+</Card>
+@code {
+    private readonly CreateInvitationRequest request = new();
+    private IReadOnlyList<AvailableHomeDto> homes = [];
+    private Loadable<IReadOnlyList<InvitationDto>>? loader;
+    private bool busy;
+
+    private async Task<IReadOnlyList<InvitationDto>> LoadAsync(CancellationToken ct)
+    {
+        homes = await Auth.GetAvailableHomesAsync(ct);
+        return await Invitations.GetAllAsync(ct);
+    }
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        var created = await Invitations.CreateAsync(request);
+        request.UnitId = null;
+        Toasts.Success($"Code {created.Code} created", "Send it to the person you are inviting.");
+    });
+
+    private Task RevokeAsync(string code) => RunAsync(() => Invitations.RevokeAsync(code));
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        busy = true;
+        try { await action(); if (loader is not null) await loader.Reload(); }
+        catch (Exception ex) { Toasts.Error(ex); }
+        finally { busy = false; }
+    }
+}

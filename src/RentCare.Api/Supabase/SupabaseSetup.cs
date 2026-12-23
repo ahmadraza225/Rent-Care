@@ -77,6 +77,7 @@ public static class SupabaseSetup
             OnMessageReceived = async ctx =>
             {
                 ReadHubToken(ctx);
+                if (ctx.Token is null && ctx.Request.Headers.Authorization.Count == 0) return; // signing in or loading the site needs no keys
                 var keys = await ctx.HttpContext.RequestServices.GetRequiredService<SupabaseSigningKeys>().GetAsync(ctx.HttpContext.RequestAborted);
                 ctx.Options.TokenValidationParameters.IssuerSigningKeys = keys;
             },
@@ -149,12 +150,19 @@ public sealed class SupabaseSigningKeys(IHttpClientFactory http, SupabaseOptions
         try
         {
             if (Fresh) return _keys;
-            var json = await http.CreateClient().GetStringAsync($"{options.Url!.TrimEnd('/')}/auth/v1/.well-known/jwks.json", ct);
+            // Not cancelled with the request: other requests are waiting for the same keys
+            using var client = http.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(15);
+            var json = await client.GetStringAsync($"{options.Url!.TrimEnd('/')}/auth/v1/.well-known/jwks.json", CancellationToken.None);
             _keys = new JsonWebKeySet(json).GetSigningKeys().ToList();
             _loadedAt = DateTimeOffset.UtcNow;
             return _keys;
         }
-        catch (HttpRequestException) when (_keys.Count > 0) { return _keys; } // keep working through a short outage
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && _keys.Count > 0)
+        {
+            _loadedAt = DateTimeOffset.UtcNow.AddMinutes(-9); // keep working through an outage and try again in a minute
+            return _keys;
+        }
         finally { _gate.Release(); }
     }
 

@@ -1,17 +1,15 @@
 @page "/assistant"
-<PageTitle>AI assistant · RentCare</PageTitle>
-<PageHeader Title="AI maintenance assistant" Subtitle="Ask questions about policies, procedures and maintenance guidance from approved documents." >
-    <Actions><a class="btn" href="documents"><Icon Name="file" Size="16" />Manage knowledge sources</a></Actions>
+<PageTitle>Assistant · RentCare</PageTitle>
+<PageHeader Title="Assistant" Subtitle="Ask about policies, procedures and maintenance guidance." >
+    <Actions><a class="btn" href="documents"><Icon Name="file" Size="16" />Manage documents</a></Actions>
 </PageHeader>
 <div class="grid grid-main-side">
     <Card><AssistantChat Suggestions='["What is the response time for a high priority repair?", "What are tenants responsible for?", "What must contractors do before closing a job?", "How should damp and mould be reported?"]' /></Card>
     <Card Title="How this works">
         <ol class="small muted" style="padding-left:18px;margin:0;display:flex;flex-direction:column;gap:8px">
-            <li>Your question is matched against documents marked as <strong>knowledge sources</strong>, filtered by the reader's role.</li>
-            <li>The most relevant passages are returned with their document title as a citation.</li>
-            <li>With Semantic Kernel configured on the API, an LLM writes the answer using only those passages (RAG).</li>
+            <li>It searches the documents you marked as <strong>knowledge sources</strong>.</li>
+            <li>It answers with the passages that fit best and names the document they come from.</li>
+            <li>Tenants and workers only get answers from documents they are allowed to see.</li>
         </ol>
-        <hr />
-        <p class="xs subtle">In this demo no language model is connected: answers are extracted directly from the documents. See AHMED_BACKEND_HANDOFF.md §I to connect Semantic Kernel.</p>
     </Card>
 </div>

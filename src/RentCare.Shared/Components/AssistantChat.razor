@@ -1,7 +1,7 @@
 @inject IAIService AI
 @* Chat UI for the RAG assistant. Answers cite approved documents; the mode line states honestly how answers are produced. *@
 <div class="stack">
-    <div class="alert alert-info"><Icon Name="sparkles" Size="16" /><span><strong>@AI.Mode.</strong> Answers come only from documents your manager has approved as knowledge sources. Always report urgent problems as a maintenance request.</span></div>
+    <p class="small muted">Answers come from documents your manager approved. Report urgent problems as a maintenance request.</p>
     <div class="chat" aria-live="polite">
         @if (messages.Count == 0)
         {

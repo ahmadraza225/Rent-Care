@@ -110,6 +110,7 @@ public sealed class SupabaseDataSession(
             SyncSet(db, store.Notices);
             removedFiles.AddRange(SyncSet(db, store.Documents).Select(d => d.StoragePath));
             SyncSet(db, store.AuditLogs);
+            await SyncInvitesAsync(db, store, ct);
             await UploadFilesAsync(store, ct);
             await db.SaveChangesAsync(ct);
             var version = await VersionAsync(db, ct);
@@ -143,6 +144,15 @@ public sealed class SupabaseDataSession(
         var invite = await _db!.InviteCodes.FirstAsync(i => i.Code.ToUpper() == code.Trim().ToUpper() && i.UsedAt == null, ct);
         invite.UsedAt = DateTimeOffset.UtcNow;
         Store.InviteCodes.Remove(invite.Code);
+    }
+
+    private static async Task SyncInvitesAsync(RentCareDbContext db, DemoDataStore store, CancellationToken ct)
+    {
+        await db.InviteCodes.Where(i => i.UsedAt == null).LoadAsync(ct);
+        var open = db.InviteCodes.Local.Where(i => i.UsedAt is null).ToList();
+        db.InviteCodes.RemoveRange(open.Where(i => !store.InviteCodes.ContainsKey(i.Code)));
+        foreach (var (code, (role, unitId)) in store.InviteCodes)
+            if (open.All(i => !i.Code.Equals(code, StringComparison.OrdinalIgnoreCase))) db.InviteCodes.Add(new InviteCode { Code = code, Role = role, UnitId = unitId });
     }
 
     private static bool IsReferenceProblem(Exception ex) =>
@@ -221,7 +231,8 @@ public sealed class SupabaseDataSession(
 
     private async Task UploadFilesAsync(DemoDataStore store, CancellationToken ct)
     {
-        foreach (var a in store.Attachments.Where(a => _db!.Entry(a).State == EntityState.Added && a.Url is not null))
+        foreach (var a in store.Attachments.Where(a => _db!.Entry(a).State == EntityState.Added && a.Url is not null
+                     && a.ContentType != "image/svg+xml")) // sample drawings stay in the row; people can only upload the types in AllowedImageTypes
         {
             var bytes = Convert.FromBase64String(a.Url![(a.Url!.IndexOf(',') + 1)..]);
             await UploadAsync(StorageBuckets.MaintenancePhotos, a.StoragePath, bytes, a.ContentType, ct);

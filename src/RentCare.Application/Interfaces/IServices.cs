@@ -19,6 +19,8 @@ public interface IAuthService
 
     Task<AuthSession> LoginAsync(LoginRequest request, CancellationToken ct = default);
     Task<AuthSession> RegisterAsync(RegisterRequest request, CancellationToken ct = default);
+    /// <summary>Vacant homes a new tenant can choose. Available without signing in.</summary>
+    Task<IReadOnlyList<AvailableHomeDto>> GetAvailableHomesAsync(CancellationToken ct = default);
     Task SendPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct = default);
     /// <summary>Completes the "forgot password" flow.</summary>
     Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default);
@@ -29,6 +31,14 @@ public interface IAuthService
     Task<bool> RestoreAsync(AuthSession session, CancellationToken ct = default);
     /// <summary>Demo accounts shown on the login screen (empty when connected to a real backend).</summary>
     IReadOnlyList<(string Label, string Email, UserRole Role)> DemoAccounts { get; }
+}
+
+/// <summary>Single-use codes that managers give to new tenants, workers and managers.</summary>
+public interface IInvitationService
+{
+    Task<IReadOnlyList<InvitationDto>> GetAllAsync(CancellationToken ct = default);
+    Task<InvitationDto> CreateAsync(CreateInvitationRequest request, CancellationToken ct = default);
+    Task RevokeAsync(string code, CancellationToken ct = default);
 }
 
 /// <summary>Who is calling. On clients it is backed by IAuthService; on the API by the JWT claims.</summary>

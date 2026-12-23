@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RentCare · Property Management</title>
     <meta name="description" content="RentCare — Smart property maintenance and tenant management" />
-    <meta name="theme-color" content="#800021" />
+    <meta name="theme-color" content="#ffffff" />
     <base href="/" />
     <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="_content/RentCare.Shared/css/rentcare.css" />
@@ -29,6 +29,16 @@
         <span class="dismiss">✕</span>
     </div>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
-    <script>navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            // Show a newly deployed version right away
+            const updating = !!navigator.serviceWorker.controller;
+            let reloaded = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (updating && !reloaded) { reloaded = true; location.reload(); }
+            });
+            navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).catch(() => { });
+        }
+    </script>
 </body>
 </html>

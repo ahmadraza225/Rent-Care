@@ -19,10 +19,10 @@ else
         </Actions>
     </PageHeader>
     <div class="grid grid-kpi mb-16">
-        <KpiCard Label="Active jobs" Value="@worker.ActiveJobs.ToString()" Icon="wrench" Tone="accent" Hint="@($"Capacity {worker.MaxConcurrentJobs}")" />
-        <KpiCard Label="Completed" Value="@worker.CompletedJobs.ToString()" Icon="check-circle" Tone="green" Hint="All time" />
-        <KpiCard Label="Rating" Value="@worker.Rating.ToString("0.0")" Icon="star" Hint="Average from managers" />
-        <KpiCard Label="Hourly rate" Value="@(worker.HourlyRate is { } r ? $"£{r:0}" : "—")" Icon="clock" Hint="Contracted rate" />
+        <KpiCard Label="Active jobs" Value="@worker.ActiveJobs.ToString()" Hint="@($"Capacity {worker.MaxConcurrentJobs}")" />
+        <KpiCard Label="Completed" Value="@worker.CompletedJobs.ToString()" Hint="All time" />
+        <KpiCard Label="Rating" Value="@worker.Rating.ToString("0.0")" Hint="Average from managers" />
+        <KpiCard Label="Hourly rate" Value="@(worker.HourlyRate is { } r ? $"£{r:0}" : "—")" Hint="Contracted rate" />
     </div>
     <div class="grid grid-main-side">
         <div class="stack">

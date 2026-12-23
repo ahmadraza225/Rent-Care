@@ -1,3 +1,4 @@
+using RentCare.Application.Common;
 using Microsoft.Extensions.DependencyInjection;
 using RentCare.Application.Interfaces;
 using RentCare.Infrastructure.AI;
@@ -21,6 +22,10 @@ public sealed class RentCareClientOptions
     public DataMode DataMode { get; set; } = DataMode.Demo;
     public string ApiBaseUrl { get; set; } = "https://localhost:7180/";
     public int DemoLatencyMs { get; set; } = 250;
+    /// <summary>Address of the tenant/worker app when it is hosted next to the dashboard, e.g. "/mobile/".</summary>
+    public string? MobileAppUrl { get; set; }
+    /// <summary>Address of the manager dashboard when it is hosted next to the tenant/worker app, e.g. "/".</summary>
+    public string? DashboardUrl { get; set; }
 }
 
 public static class DependencyInjection
@@ -35,6 +40,7 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddSingleton<ICacheService, MemoryCacheService>();
         services.AddSingleton<IClock, SystemClock>();
+        services.AddSingleton<ServerActivity>();
 
         if (options.DataMode == DataMode.Demo)
         {
@@ -56,12 +62,13 @@ public static class DependencyInjection
         else
         {
             services.AddSingleton<ApiSessionStore>();
-            services.AddSingleton(sp => new HttpClient { BaseAddress = new Uri(options.ApiBaseUrl), Timeout = TimeSpan.FromSeconds(30) });
+            services.AddSingleton(sp => new HttpClient { BaseAddress = new Uri(options.ApiBaseUrl), Timeout = TimeSpan.FromSeconds(120) });
             services.AddSingleton<ApiClient>();
             services.AddSingleton<ApiAuthService>();
             services.AddSingleton<IAuthService>(sp => sp.GetRequiredService<ApiAuthService>());
             services.AddSingleton<ICurrentUserContext, AuthCurrentUserContext>();
             services.AddSingleton<IRealtimeClient>(sp => new SignalRRealtimeClient(options.ApiBaseUrl, sp.GetRequiredService<ApiSessionStore>()));
+            services.AddSingleton<IInvitationService, ApiInvitationService>();
             services.AddSingleton<IPropertyService, ApiPropertyService>();
             services.AddSingleton<IUnitService, ApiUnitService>();
             services.AddSingleton<ITenantService, ApiTenantService>();
@@ -84,6 +91,7 @@ public static class DependencyInjection
         {
             if (scoped) services.AddScoped<TService, TImpl>(); else services.AddSingleton<TService, TImpl>();
         }
+        Add<IInvitationService, DemoInvitationService>();
         Add<IPropertyService, DemoPropertyService>();
         Add<IUnitService, DemoUnitService>();
         Add<ITenantService, DemoTenantService>();

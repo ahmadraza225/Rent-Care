@@ -9,6 +9,10 @@ public sealed class UiEnvironment
     public string DataModeLabel => IsDemo ? "Demo data (in-memory)" : "Live API";
     public string HostName { get; init; } = "Web";
     public string Version { get; init; } = "1.0.0";
+    public bool IsMobileApp { get; init; }
+    /// <summary>Set when both apps are hosted together, so everyone can sign in on either one.</summary>
+    public string? MobileAppUrl { get; init; }
+    public string? DashboardUrl { get; init; }
 }
 
 public enum ToastKind { Success, Error, Info }

@@ -51,8 +51,14 @@ public sealed class DemoAuthService(DemoDataStore store, DemoOptions options) : 
         {
             if (store.Users.Any(u => string.Equals(u.Email, request.Email.Trim(), StringComparison.OrdinalIgnoreCase)))
                 throw new RentCareException("An account with this email already exists.", "email_taken", 409);
-            if (!store.InviteCodes.TryGetValue(request.InviteCode.Trim(), out var invite))
-                throw new ValidationFailedException(new Dictionary<string, string[]> { [nameof(request.InviteCode)] = ["This invitation code is not valid. Try WELCOME24 (tenant) or CREW2026 (worker) in demo mode."] });
+            var code = request.InviteCode?.Trim();
+            (UserRole Role, Guid? UnitId) invite = (request.Role, request.UnitId);
+            if (!string.IsNullOrEmpty(code) && !store.InviteCodes.TryGetValue(code, out invite))
+                throw Invalid(nameof(request.InviteCode), "This invitation code is not valid or has already been used.");
+            if (string.IsNullOrEmpty(code) && request.Role is not (UserRole.Tenant or UserRole.Worker))
+                throw Invalid(nameof(request.InviteCode), "Manager accounts need an invitation code from an existing manager.");
+            if (invite.Role == UserRole.Tenant && (invite.UnitId is not { } home || store.Units.All(u => u.Id != home) || store.ActiveTenancyForUnit(home) is not null))
+                throw Invalid(string.IsNullOrEmpty(code) ? nameof(request.UnitId) : nameof(request.InviteCode), "This home is no longer available. Choose another one.");
 
             user = new User { Email = request.Email.Trim(), FullName = request.FullName.Trim(), Phone = request.Phone, Role = invite.Role };
             store.Users.Add(user);
@@ -74,11 +80,19 @@ public sealed class DemoAuthService(DemoDataStore store, DemoOptions options) : 
             }
             else if (invite.Role == UserRole.Worker)
             {
-                store.Workers.Add(new Worker { UserId = user.Id, User = user, Specialisations = [MaintenanceCategory.Other] });
+                store.Workers.Add(new Worker { UserId = user.Id, User = user, CompanyName = string.IsNullOrWhiteSpace(request.CompanyName) ? null : request.CompanyName.Trim(),
+                    Specialisations = request.Specialisations.Count > 0 ? request.Specialisations.Distinct().ToList() : [MaintenanceCategory.Other] });
             }
             store.Audit(user.Id, "auth.register", nameof(User), user.Id, $"invite={request.InviteCode}");
         }
         return SetSession(user.ToDto());
+    }
+
+    private static ValidationFailedException Invalid(string field, string message) => new(new Dictionary<string, string[]> { [field] = [message] });
+
+    public Task<IReadOnlyList<AvailableHomeDto>> GetAvailableHomesAsync(CancellationToken ct = default)
+    {
+        lock (store.Sync) return Task.FromResult(store.AvailableHomes());
     }
 
     public async Task SendPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct = default)

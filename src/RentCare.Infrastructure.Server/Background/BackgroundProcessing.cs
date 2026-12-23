@@ -110,8 +110,7 @@ public sealed class SupabaseOptions
     public string? Url { get; set; }
     /// <summary>Public anon key (safe for clients).</summary>
     public string? AnonKey { get; set; }
-    /// <summary>Service-role key. SERVER ONLY. Never ship to clients.</summary>
-    /// <summary>Keys never contain whitespace, so line breaks picked up while copying are dropped.</summary>
+    /// <summary>Service-role key. SERVER ONLY. Never ship to clients. Line breaks picked up while copying are dropped.</summary>
     public string? ServiceRoleKey
     {
         get;
@@ -126,8 +125,6 @@ public sealed class SupabaseOptions
     public string? DbPassword { get; set; }
     /// <summary>Adds the sample portfolio when the database has no properties.</summary>
     public bool SeedDemoData { get; set; }
-    /// <summary>Password of the three sample sign-in accounts.</summary>
-    public string? SeedPassword { get; set; }
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Url) && !string.IsNullOrWhiteSpace(ServiceRoleKey);
 }
 

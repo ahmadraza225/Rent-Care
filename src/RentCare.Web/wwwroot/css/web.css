@@ -1,8 +1,8 @@
 /* Web host specifics: boot screen + Blazor error UI */
-.boot { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #fdf5f6; }
-.boot-mark { width: 44px; height: 44px; border-radius: 10px; background: #d1305f; color: #fff; display: grid; place-items: center; font: 700 20px "Segoe UI", system-ui, sans-serif; }
-.boot-bar { width: 160px; height: 3px; background: #f0dfe3; border-radius: 2px; overflow: hidden; }
-.boot-bar span { display: block; height: 100%; background: #d1305f; width: var(--blazor-load-percentage, 10%); transition: width .2s; }
-.boot-text { font: 13px "Segoe UI", system-ui, sans-serif; color: #6e5f6b; }
+.boot { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #fff; }
+.boot-mark { width: 44px; height: 44px; border-radius: 10px; background: #9b1c3f; color: #fff; display: grid; place-items: center; font: 700 20px "Segoe UI", system-ui, sans-serif; }
+.boot-bar { width: 160px; height: 3px; background: #e5e5e9; border-radius: 2px; overflow: hidden; }
+.boot-bar span { display: block; height: 100%; background: #9b1c3f; width: var(--blazor-load-percentage, 10%); transition: width .2s; }
+.boot-text { font: 13px "Segoe UI", system-ui, sans-serif; color: #5f5f6a; }
 #blazor-error-ui { background: #fdecea; color: #8c1d14; bottom: 0; box-shadow: 0 -1px 2px rgba(0,0,0,.2); display: none; left: 0; padding: .7rem 1.25rem; position: fixed; width: 100%; z-index: 1000; font: 14px "Segoe UI", system-ui, sans-serif; }
 #blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: .75rem; top: .6rem; }

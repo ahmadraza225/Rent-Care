@@ -33,7 +33,7 @@ No MAUI workload? Build without the mobile host: `dotnet build src/RentCare.Web`
 | MAUI app (Windows) | `dotnet run --project src/RentCare.Mobile -f net10.0-windows10.0.19041.0` | native window |
 | API | `dotnet run --project src/RentCare.Api --launch-profile http` | http://localhost:5180/health · `/openapi/v1.json` |
 
-Demo accounts (password **`Demo@123`**): `sarah.mitchell@rentcare.demo` (manager), `emma.clarke@rentcare.demo` (tenant), `james.carter@rentcare.demo` (worker). Registration invite codes: `WELCOME24` (tenant), `CREW2026` (worker).
+Demo accounts (password **`111111`**): `sarah.mitchell@rentcare.demo` (manager), `emma.clarke@rentcare.demo` (tenant), `james.carter@rentcare.demo` (worker). Registration invite codes: `WELCOME24` (tenant), `CREW2026` (worker).
 
 ### Shared data across apps (Api mode)
 1. Start the API (above).

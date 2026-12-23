@@ -1,0 +1,15 @@
+@* Explains a long wait: the free server sleeps when nobody uses it. *@
+@implements IDisposable
+@inject ServerActivity Activity
+@if (Activity.IsSlow)
+{
+    <div class="server-notice" role="status">
+        <span class="spinner"></span>
+        <span><strong>Waking up the server</strong> It sleeps when nobody is using it. This can take up to a minute.</span>
+    </div>
+}
+@code {
+    protected override void OnInitialized() => Activity.Changed += Refresh;
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Activity.Changed -= Refresh;
+}

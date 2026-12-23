@@ -4,6 +4,7 @@
 @inject IWorkOrderService WorkOrders
 @inject IAuthService Auth
 @inject NavigationManager Nav
+@inject ToastService Toasts
 
 <PageTitle>Notifications · RentCare</PageTitle>
 <MAppBar Title="Notifications">
@@ -19,19 +20,23 @@
 @code {
     private Loadable<IReadOnlyList<NotificationDto>>? loader;
     protected override void OnInitialized() => Notifications.NotificationsChanged += Changed;
-    private void Changed() => InvokeAsync(async () => { if (loader is not null) await loader.Reload(); });
+    private void Changed() => loader?.Refresh();
 
     private async Task Open(NotificationDto n)
     {
-        await Notifications.MarkReadAsync(n.Id);
-        if (n.Type == NotificationType.Announcement) { Nav.NavigateTo("tenant/announcements"); return; }
-        if (n.MaintenanceRequestId is not { } requestId) return;
-        if (Auth.CurrentUser?.Role == UserRole.Worker)
+        try
         {
-            var job = (await WorkOrders.GetMyJobsAsync(true)).FirstOrDefault(j => j.MaintenanceRequestId == requestId);
-            if (job is not null) Nav.NavigateTo($"worker/jobs/{job.Id}");
+            await Notifications.MarkReadAsync(n.Id);
+            if (n.Type == NotificationType.Announcement) { Nav.NavigateTo("tenant/announcements"); return; }
+            if (n.MaintenanceRequestId is not { } requestId) return;
+            if (Auth.CurrentUser?.Role == UserRole.Worker)
+            {
+                var job = (await WorkOrders.GetMyJobsAsync(true)).FirstOrDefault(j => j.MaintenanceRequestId == requestId);
+                if (job is not null) Nav.NavigateTo($"worker/jobs/{job.Id}");
+            }
+            else Nav.NavigateTo($"tenant/requests/{requestId}");
         }
-        else Nav.NavigateTo($"tenant/requests/{requestId}");
+        catch (Exception ex) { Toasts.Error(ex); }
     }
 
     public void Dispose() => Notifications.NotificationsChanged -= Changed;

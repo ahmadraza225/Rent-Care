@@ -1,24 +1,24 @@
 @if (Href is not null)
 {
-    <a class="kpi-link" href="@Href">@Body</a>
+    <a class="card kpi" href="@Href">@Body</a>
 }
 else
 {
-    @Body
+    <div class="card kpi">@Body</div>
 }
 @code {
     [Parameter, EditorRequired] public string Label { get; set; } = "";
     [Parameter, EditorRequired] public string Value { get; set; } = "";
     [Parameter] public string? Hint { get; set; }
-    [Parameter] public string Icon { get; set; } = "chart";
+    /// <summary>"red" marks a number that needs attention.</summary>
     [Parameter] public string Tone { get; set; } = "";
     [Parameter] public string? Href { get; set; }
     [Parameter] public RenderFragment? HintContent { get; set; }
 
-    private RenderFragment Body => @<div class="card kpi">
-        <div class="kpi-top"><span>@Label</span><span class="kpi-icon @Tone"><Icon Name="@Icon" Size="16" /></span></div>
-        <div class="kpi-value">@Value</div>
-        @if (HintContent is not null) {<div class="kpi-hint">@HintContent</div>}
-        else if (Hint is not null) {<div class="kpi-hint">@Hint</div>}
-    </div>;
+    private RenderFragment Body => @<text>
+        <span class="kpi-label">@Label</span>
+        <span class="kpi-value @Tone">@Value</span>
+        @if (HintContent is not null) {<span class="kpi-hint">@HintContent</span>}
+        else if (Hint is not null) {<span class="kpi-hint">@Hint</span>}
+    </text>;
 }

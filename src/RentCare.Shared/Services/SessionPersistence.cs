@@ -9,17 +9,41 @@ namespace RentCare.Shared.Services;
 /// <summary>Where the host keeps the signed-in session between app restarts.</summary>
 public interface ISessionStore
 {
+    /// <summary>"Keep me signed in": false forgets the session when the browser tab closes.</summary>
+    bool Remember { get; set; }
     Task<string?> GetAsync(string key);
     Task SetAsync(string key, string value);
     Task RemoveAsync(string key);
 }
 
-/// <summary>Browser implementation (sessionStorage: cleared when the tab closes). MAUI uses SecureStorage instead.</summary>
+/// <summary>
+/// Browser implementation. Every tab keeps its own session, so a manager and a tenant can be open side by side;
+/// "Keep me signed in" also remembers the latest one for new tabs. MAUI uses SecureStorage instead.
+/// </summary>
 public sealed class BrowserSessionStore(IJSRuntime js) : ISessionStore
 {
-    public async Task<string?> GetAsync(string key) => await js.InvokeAsync<string?>("sessionStorage.getItem", key);
-    public async Task SetAsync(string key, string value) => await js.InvokeVoidAsync("sessionStorage.setItem", key, value);
-    public async Task RemoveAsync(string key) => await js.InvokeVoidAsync("sessionStorage.removeItem", key);
+    public bool Remember { get; set; } = true;
+
+    public async Task<string?> GetAsync(string key)
+    {
+        var tab = await js.InvokeAsync<string?>("sessionStorage.getItem", key);
+        var saved = await js.InvokeAsync<string?>("localStorage.getItem", key);
+        if (string.IsNullOrEmpty(tab)) return saved;
+        Remember = tab == saved;
+        return tab;
+    }
+
+    public async Task SetAsync(string key, string value)
+    {
+        await js.InvokeVoidAsync("sessionStorage.setItem", key, value);
+        if (Remember) await js.InvokeVoidAsync("localStorage.setItem", key, value);
+    }
+
+    public async Task RemoveAsync(string key)
+    {
+        await js.InvokeVoidAsync("sessionStorage.removeItem", key);
+        await js.InvokeVoidAsync("localStorage.removeItem", key);
+    }
 }
 
 /// <summary>Saves the auth session whenever it changes and restores it on startup.</summary>
@@ -27,6 +51,8 @@ public sealed class SessionPersistence(IAuthService auth, ISessionStore store)
 {
     private const string Key = "rentcare.session";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    public bool Remember { set => store.Remember = value; }
 
     public async Task InitializeAsync()
     {
@@ -41,7 +67,8 @@ public sealed class SessionPersistence(IAuthService auth, ISessionStore store)
         auth.AuthStateChanged += () => _ = SaveAsync();
     }
 
-    private async Task SaveAsync()
+    /// <summary>Await this before leaving the page, otherwise the next page may not find the session.</summary>
+    public async Task SaveAsync()
     {
         try
         {

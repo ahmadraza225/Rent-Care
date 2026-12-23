@@ -8,7 +8,8 @@ COPY docker/appsettings.web.json src/RentCare.Web/wwwroot/appsettings.json
 COPY docker/appsettings.web.json src/RentCare.Mobile.Preview/wwwroot/appsettings.json
 RUN sed -i 's|<base href="/" />|<base href="/mobile/" />|' src/RentCare.Mobile.Preview/wwwroot/index.html
 # One at a time: parallel WebAssembly builds need more memory than small build machines have
-RUN dotnet publish src/RentCare.Api/RentCare.Api.csproj -c Release -o /out/api \
+# ReadyToRun compiles the API ahead of time, so a sleeping free instance starts faster
+RUN dotnet publish src/RentCare.Api/RentCare.Api.csproj -c Release -r linux-x64 --self-contained false -p:PublishReadyToRun=true -o /out/api \
  && dotnet publish src/RentCare.Web/RentCare.Web.csproj -c Release -o /out/web \
  && dotnet publish src/RentCare.Mobile.Preview/RentCare.Mobile.Preview.csproj -c Release -o /out/mobile
 
