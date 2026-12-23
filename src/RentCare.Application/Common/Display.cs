@@ -27,12 +27,6 @@ public static class Display
         _ => s.ToString()
     };
 
-    public static string Label(UnitStatus s) => s switch
-    {
-        UnitStatus.UnderMaintenance => "Under maintenance",
-        _ => s.ToString()
-    };
-
     public static string Label(PropertyType t) => t switch
     {
         PropertyType.ApartmentBuilding => "Apartment building",
@@ -45,6 +39,12 @@ public static class Display
     {
         WorkerAvailability.OffDuty => "Off duty",
         _ => a.ToString()
+    };
+
+    public static string Label(UnitStatus s) => s switch
+    {
+        UnitStatus.UnderMaintenance => "Under maintenance",
+        _ => s.ToString()
     };
 
     public static string Label(DocumentVisibility v) => v switch
