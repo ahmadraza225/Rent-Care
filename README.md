@@ -47,6 +47,7 @@ New accounts: `/register`. Tenants choose a vacant home, workers their trades, m
 
 | Document | Contents |
 |---|---|
+| [RentCare_Documentation.docx](RentCare_Documentation/RentCare_Documentation.docx) | Start here: overview, logins, screens, layers and deployment (Word) |
 | [docs/AHMED_BACKEND_HANDOFF.md](docs/AHMED_BACKEND_HANDOFF.md) | Everything needed to connect Supabase and finish the backend, with checklist |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Projects, layers, workflow, cross-cutting concerns |
 | [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Tables, columns, relationships, RLS, buckets |
