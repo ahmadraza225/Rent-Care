@@ -1,0 +1,18 @@
+@* Sign-in and sign-up page: the logo, a switch between the two, and the form. *@
+<main class="auth-page">
+    <div class="auth-logo">
+        <span class="brand-mark"><Icon Name="home" Size="34" Stroke="2.2" /></span>
+        <h1>RentCare</h1>
+    </div>
+    <div class="auth-card">
+        <nav class="auth-switch" aria-label="Sign in or sign up">
+            <a href="login" class="@(SignUp ? "" : "active")" aria-current="@(SignUp ? null : "page")">Sign in</a>
+            <a href="register" class="@(SignUp ? "active" : "")" aria-current="@(SignUp ? "page" : null)">Sign up</a>
+        </nav>
+        @ChildContent
+    </div>
+</main>
+@code {
+    [Parameter] public bool SignUp { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

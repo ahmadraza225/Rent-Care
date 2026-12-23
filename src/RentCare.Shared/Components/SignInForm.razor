@@ -15,10 +15,9 @@
         </FormField>
         <div class="row-between">
             <label class="check"><InputCheckbox @bind-Value="model.RememberMe" />Keep me signed in</label>
-            <a href="forgot-password" class="small">Forgot password?</a>
+            <a href="forgot-password">Forgot password?</a>
         </div>
         <button class="btn btn-primary btn-lg btn-block" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}Sign in</button>
-        <p class="small muted">New to RentCare? <a href="register">Create an account</a></p>
     </div>
 </EditForm>
 @if (Auth.DemoAccounts.Count > 0)

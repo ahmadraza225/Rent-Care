@@ -73,8 +73,7 @@
             <ValidationMessage For="() => model.AcceptTerms" />
         </div>
         @if (error is not null) {<div class="alert alert-danger" role="alert"><Icon Name="alert" Size="16" /><span>@error</span></div>}
-        <button class="btn btn-primary btn-lg btn-block" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}Create account</button>
-        <p class="small muted">Already have an account? <a href="login">Sign in</a></p>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" disabled="@busy">@if (busy) {<span class="spinner"></span>}Sign up</button>
     </div>
 </EditForm>
 @code {
